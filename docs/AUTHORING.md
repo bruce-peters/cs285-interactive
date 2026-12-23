@@ -54,6 +54,7 @@ x.view={eye:[2.4,5.8,6.4], look:[0,.8,-.6]};
 - Real algorithm, real numbers. Run the actual update (Bellman backup, policy gradient, particle filter) on a small problem. Never draw a curve that only looks right. Use `rng(seed)`, not `Math.random`.
 - `update` must finish in about 30 ms. Cache by the values that matter, use fewer samples while dragging, or train step by step in `frame`.
 - Use the arm when the idea is about behaviour. `arm=new Arm(st)`, `arm.play(points,{once,next,pause})`, `arm.drive(dt)` in `frame`, `arm.tip(x,y,z,{grip})`. 1 unit = 18.5 cm, base at (0,0,-2.6), reachable table area x from -1.9 to 1.9, z from -1.2 to 1.2. The arm must never teleport or go through objects. Use surfaces, tiles and bars when the idea is about values, losses or distributions. An arm that does nothing for the idea is clutter. Vary the setups across clips.
+- Step 1 says in plain words what the scene is and what each thing in it stands for. Start each later step with what to look at.
 - Colours: black = expert or data, red = the learned policy or model, yellow = goals, values, rewards, new data. Say so in a label if you add another.
 - Everything the text mentions must be visible from the default camera, with labels that do not cover it. Labels are short (3 or 4 words).
 - Walk text, view, numbers and controls must fit in 836 px at 1440x900 (the browser test checks). So keep step text under about 330 characters and controls to two rows.
@@ -76,6 +77,8 @@ x.view={eye:[2.4,5.8,6.4], look:[0,.8,-.6]};
 - Write in your own words. Do not paste slide text beyond short names and equations. Use the lecture's notation.
 - Papers: only claims you checked at the source. Link the source if the slides do not name it.
 - Use real apostrophes and quotes inside template strings (`String.raw`) for anything with a backslash.
+- Math goes in single `$...$` only. Inside it, write `\lt` or leave a space after `<`, or HTML eats the text. A dollar amount outside math needs words, such as 60,000 dollars.
+- If the slides have a slip (a wrong index or sign), use the right version, say so in one sentence, and check it by running code.
 - Do not write "as we saw in clip 3" unless clip 3 really says it. Name the lecture for anything outside this page.
 
 ## Mistakes to avoid (all happened before)

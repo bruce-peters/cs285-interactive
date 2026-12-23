@@ -18,12 +18,12 @@ export function mountDemo(el,factory,{step=0,onStep=()=>{}}={}){
   }
   // one update per frame, however fast the slider moves
   let queued=null;function later(v,now){now();if(queued)return void Object.assign(queued,v);queued={...v};requestAnimationFrame(()=>{const q=queued;queued=null;if(!stage.dead)set(q)})}
-  function set(vals){Object.assign(p,vals);for(const k in p)inputs[k]?.put(p[k]);d.update(p,vals);show();stage.kick()}
+  function set(vals){Object.assign(p,vals);for(const k in p)inputs[k]?.put?.(p[k]);d.update(p,vals);show();stage.kick()}
   function show(){const h=d.live(p),tex=h.tex?katex.renderToString(h.tex,{throwOnError:false}):'';
-    if(d.plot&&!live.querySelector('svg'))live.insertAdjacentHTML('beforeend','<svg role="img"></svg>');
+    if(d.plot&&!live.querySelector(':scope>svg'))live.insertAdjacentHTML('beforeend','<svg role="img"></svg>');
     const n=live.querySelector('.note2');n.hidden=!h.note;n.textContent=h.note||'';
     $('.big').innerHTML=h.big.map(([v,t,bad])=>`<div><b${bad?' class="bad"':''}>${v}</b><span>${t}</span></div>`).join('');live.querySelector('.tex').innerHTML=tex;
-    if(d.plot){const s=live.querySelector('svg');s.setAttribute('aria-label',d.plotLabel);d.plot(s,p)}
+    if(d.plot){const s=live.querySelector(':scope>svg');s.setAttribute('aria-label',d.plotLabel);d.plot(s,p)}
     d.controls.forEach(c=>{if(c.disabled)inputs[c.id].el.disabled=c.disabled()})}
   let i=0;const go=n=>{i=n;const s=d.steps[i];$('.walk p').innerHTML=`<small>Step ${i+1} of ${d.steps.length}</small>`+s.text;renderMathInElement($('.walk p'),{delimiters:[{left:'$',right:'$',display:false}]});$('.back').disabled=!i;$('.next').textContent=i<d.steps.length-1?'Next':'Start over';if(s.run)s.run();set(s.set||{})};
   $('.back').onclick=()=>{go(i-1);onStep(i);if(!i)$('.next').focus()};$('.next').onclick=()=>{go((i+1)%d.steps.length);onStep(i)};
