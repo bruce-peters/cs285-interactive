@@ -15,7 +15,7 @@ export default function flow(st){
     controls:[{id:'show',type:'choice',label:'What to draw',value:'run',options:[['train','Training: straight lines'],['run','Sampling: follow the learned velocity']]},{id:'n',label:'Integration steps, n',min:1,max:50,step:1,value:20},{id:'field',type:'toggle',label:'Show the velocity field',value:false}],
     steps:[
       {text:'Same mug as clip 3. We want a policy that turns random noise (left) into a good sideways action (right): two bumps, one on each side of the mug.',set:{show:'run',n:20,field:false}},
-      {text:'Training is simple. Pick a noise value, pick a demo action, draw a straight line. The network learns the slope of that line, $a_{1}-a_{0}$, at a random point $\\tau$ along it.',set:{show:'train',field:false}},
+      {text:'Training is simple. Pick a noise value, pick a demo action, draw a straight line. The network learns the slope of that line, $a_{demo}-a_{noise}$, at a random point $\\tau$ along it.',set:{show:'train',field:false}},
       {text:'Those lines cross, so at each spot the network can only learn the <i>average</i> slope. Those averages are the velocity field. Follow it and samples split cleanly into two groups.',set:{show:'run',n:20,field:true}},
       {text:'Now take a single step. Every sample lands at 0, right on the mug, because the first step points at the average action. One-step flow matching here is MSE again.',set:{show:'run',n:1,field:true}},
       {text:'Raise n and watch the crash rate fall. More steps give better actions but make each plan slower. Here 4 steps still crash about 9% of the time and 10 steps about 1%. Going to 50 barely helps. Real systems often use 10 to 16.',set:{show:'run',n:4,field:false}}],
@@ -27,6 +27,6 @@ export default function flow(st){
       if(p.field)for(let i=0;i<16;i++)for(let j=0;j<17;j++){const t=i/16,z=-2+j*.25,w=vel(z,t),dx=5.2*.045,dz=w*.045;st.line([[X(t),.025,z],[X(t)+dx,.025,z+dz]],{color:C.grey,width:2,parent:field})}
       prog=0},
     frame(dt){prog+=dt*.32;if(prog>1.5)prog=0;const f=Math.min(1,prog);balls.forEach((b,i)=>{const q=P[i],k=f*(q.length-1),a=Math.min(q.length-2,Math.floor(k)),z=q[a]+(q[a+1]-q[a])*(k-a);b.position.set(X(f),.07,z)})},
-    live:p=>pairsOn?{big:[['a₁ − a₀','the slope the network has to predict'],['τ ~ U(0,1)','where on the line we ask']],tex:String.raw`a_\tau=\tau a_1+(1-\tau)a_0,\qquad \mathcal L=\lVert v_\theta(o,a_\tau,\tau)-(a_1-a_0)\rVert^2`}:
+    live:p=>pairsOn?{big:[['demo − noise','the slope the network has to predict'],['τ ~ U(0,1)','where on the line we ask']],tex:String.raw`a_\tau=\tau\,a_{demo}+(1-\tau)\,a_{noise},\qquad \mathcal L=\lVert v_\theta(o,a_\tau,\tau)-(a_{demo}-a_{noise})\rVert^2`}:
       {big:[[p.n,'network calls per action'],[Math.round(crash*100)+'%','of sampled actions hit the mug',crash>.05]],tex:String.raw`a_{\tau+\frac1{${p.n}}}=a_\tau+\tfrac{1}{${p.n}}\,v_\theta(o,a_\tau,\tau)\quad\text{repeated }${p.n}\text{ time${p.n>1?'s':''}}`}}}
 flow.view={eye:[-3.4,4.9,6],look:[.1,.25,.1]};

@@ -30,14 +30,16 @@ export default function goals(st,ui){
       {id:'n',label:'Play trajectories collected',min:2,max:120,step:2,value:100},{id:'gx',label:'Goal, left to right',min:-1.8,max:1.8,step:.1,value:1.5,fmt:v=>(+v).toFixed(1)},{id:'gz',label:'Goal, back to front',min:-1.1,max:1.1,step:.1,value:-.7,fmt:v=>(+v).toFixed(1)}],
     steps:[
       {text:'Someone teleoperated the arm with no plan, just playing (thin lines). We only care about one goal, so we keep the few runs that reached it (darker) and throw the rest away.',set:{mode:'one',n:100,gx:1.5,gz:-.7}},
-      {text:'Ask that policy for a different goal. It has no input for the goal, so it cannot even hear the question. It heads for the old spot.',set:{mode:'one',gx:1.2,gz:.9}},
-      {text:'Relabel instead: a run that passed through a point is a valid demo of how to get there, though not always a short one. So later states in a run become goals $g$ (here every third one, to keep the demo fast). Same data, far more training examples.',set:{mode:'any',n:100,gx:1.2,gz:.9}},
-      {text:'Click anywhere on the table to set a goal and watch the arm go there. Nobody ever demonstrated these tasks.',set:{mode:'any',n:100,gx:-.2,gz:-.9}},
+      {text:'Ask that policy for a different goal. It has no input for the goal, so it cannot even hear the question. It heads for the old spot.',set:{mode:'one',n:100,gx:-.2,gz:-.9}},
+      {text:'Relabel instead: a run that passed through a point is a valid demo of how to get there, though not always a short one. So later states in a run become goals $g$ (here every third one, to keep the demo fast). Same data, far more training examples.',set:{mode:'any',n:100,gx:-.2,gz:-.9}},
+      {text:'Click anywhere on the table to set a goal and watch the arm go there. Nobody ever demonstrated these tasks.',set:{mode:'any',n:100,gx:1.2,gz:.9}},
+      {text:'This one fails, even though the goal is on yellow. Runs did reach this spot, just never from near your start. The state is familiar and the goal is familiar, but the pair is new. That is the second distribution shift.',set:{mode:'any',n:100,gx:-1.4,gz:-1.1}},
       {text:'Now drop to 6 trajectories. The bare patches are places no run reached, and this goal is in one, so the arm fails. Many yellow goals fail too: a run passed through them, but no run shows the way there from this start.',set:{mode:'any',n:6,gx:1,gz:-1}}],
     update(p){const s=p.mode+p.n;if(s!==sig){sig=s;const use=all.slice(0,+p.n);D=pairs(use,p.mode);tr.wipe();tiles.wipe();
         const kept=p.mode==='one'?use.filter(q=>hitAt(q)>0):use;
         for(const q of use){const k=kept.includes(q);st.line(q.map(a=>[a[0],.015,a[1]]),{width:k?1.4:1,color:k?C.ink:C.grey,opacity:k?.32:.3,parent:tr})}
-        let hit=0,tot=0;for(let i=0;i<19;i++)for(let j=0;j<12;j++){const x=-1.9+.1+i*.2,z=-1.2+.1+j*.2;let c=0;for(const d of D)if(Math.abs(d[2]-x)<.1&&Math.abs(d[3]-z)<.1)c++;tot++;if(c)hit++;else continue;
+        let hit=0,tot=0;const N=new Uint32Array(19*12);for(const d of D){const i=Math.floor((d[2]+1.9)/.2),j=Math.floor((d[3]+1.2)/.2);if(i>=0&&i<19&&j>=0&&j<12)N[i*12+j]++}
+        for(let i=0;i<19;i++)for(let j=0;j<12;j++){const x=-1.9+.1+i*.2,z=-1.2+.1+j*.2,c=N[i*12+j];tot++;if(c)hit++;else continue;
           const m=new THREE.Mesh(new THREE.BoxGeometry(.18,.01,.18),new THREE.MeshBasicMaterial({color:C.yellow,transparent:true,opacity:Math.min(.38,.12+c/160)}));m.position.set(x,.006,z);tiles.add(m)}cov=hit/tot}
       const g=[+p.gx,+p.gz];pin.position.set(g[0],.03,g[1]);lg.pos.set(g[0],.32,g[1]);path=run(D,g,p.mode);const e=path.at(-1);dist=Math.hypot(e[0]-g[0],e[1]-g[1]);arm.play(path.map(a=>[a[0],.12,a[1]]),{once:true});
       ro.wipe();st.line(path.map(a=>[a[0],.05,a[1]]),{color:C.red,width:5,parent:ro})},

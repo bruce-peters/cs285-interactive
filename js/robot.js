@@ -8,7 +8,7 @@ const quat=([w,x,y,z])=>new THREE.Quaternion(x,y,z,w).normalize(),Z=new THREE.Ve
 const TURN=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0))),Q=new THREE.Quaternion();
 export const reachable=(x,y,z,yaw=0)=>solve((z-BASE[2])/UNITS,(x-BASE[0])/UNITS,(y-PLATE)/UNITS,yaw);
 export class Arm{
-  constructor(st){this.pos=new THREE.Vector3(0,.8,0);this.grip=.04;this.yaw=0;this.tool=0;
+  constructor(st){this.st=st;this.pos=new THREE.Vector3(0,.8,0);this.grip=.04;this.yaw=0;this.tool=0;
     const root=this.root=new THREE.Group();root.position.set(BASE[0],PLATE,BASE[2]);root.quaternion.copy(TURN);root.scale.setScalar(UNITS);st.scene.add(root);let p=root;const bodies=[root];
     this.rest=CHAIN.map(([t,q])=>{const g=new THREE.Group();g.position.set(...t);g.quaternion.copy(quat(q));p.add(g);bodies.push(g);p=g;return g.quaternion.clone()});
     this.joints=bodies.slice(1,8);this.hand=bodies[8];this.fingers=[0,1].map(i=>{const g=new THREE.Group();g.position.z=FINGER;g.rotation.z=i*Math.PI;this.hand.add(g);return g});
@@ -25,7 +25,7 @@ export class Arm{
     this.job={next,pause,once,pts,way:[...(near?[]:[[c.x,up,c.z,2.7],[s[0],up,s[2],2.7]]),[...s,1.6],...pts.slice(1).map(p=>[...p,1.6])],i:0,wait:0};this.lead=this.job.way.length-pts.length}
   drive(dt){const j=this.job;if(!j)return;let{x,y,z}=this.pos,left=dt;
     while(left>0&&j.i<j.way.length){const w=j.way[j.i],d=Math.hypot(w[0]-x,w[1]-y,w[2]-z),t=d/w[3];if(t<=left){[x,y,z]=w;left-=t;j.i++}else{const k=left/t;x+=(w[0]-x)*k;y+=(w[1]-y)*k;z+=(w[2]-z)*k;left=0}}
-    this.tip(x,y,z);if(j.i>=j.way.length){j.done=true;j.wait+=dt;if(j.wait>j.pause&&!j.once)this.play(j.next?j.next():j.pts,j)}}
+    this.tip(x,y,z);if(j.i>=j.way.length){j.done=true;j.wait+=dt;if(j.wait>j.pause&&!j.once&&!this.st.paused)this.play(j.next?j.next():j.pts,j)}}
   // Move the gripper so its tip is at scene position (x,y,z), pointing straight down. grip: half the finger opening in metres, 0 to 0.04.
   tip(x,y,z,{yaw=this.yaw,grip=this.grip}={}){this.pos.set(x,y,z);this.yaw=yaw;this.grip=grip;const s=reachable(x,y+this.tool*UNITS,z,yaw);this.q=s.q;this.ok=s.ok;
     this.joints.forEach((j,i)=>j.quaternion.copy(this.rest[i]).multiply(Q.setFromAxisAngle(Z,s.q[i])));this.fingers.forEach(f=>f.position.y=0);this.fingers[0].position.y=grip;this.fingers[1].position.y=-grip}

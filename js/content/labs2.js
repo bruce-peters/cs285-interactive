@@ -1,38 +1,44 @@
 // Python exercises for Lecture 2. Each has: task, starter, solution, hint, check.
 const r=String.raw;
 export const labs={
-clone:{title:'Clone an expert with plain regression',task:'Write `fit_bc`. Given expert states and actions, find the matrix $W$ so that $a \\approx W^\\top [s, 1]$, by least squares. Minimizing squared error is the same as maximizing $\\log \\pi_\\theta(a|s)$ for a Gaussian policy with fixed variance.',
-hint:'Add a column of ones to S, then use np.linalg.lstsq(X, A, rcond=None)[0].',
+clone:{title:'Clone an expert with plain regression',task:'Write `fit_bc`. Given expert states and actions, find the weights $W$ so that $a \\approx W^\\top \\text{features}(s)$, by least squares. Minimizing squared error is the same as maximizing $\\log \\pi_\\theta(a|s)$ for a Gaussian policy with fixed variance.',
+hint:['This is ordinary linear regression. X is known, A is known, and you want the W that makes X @ W closest to A.','NumPy solves this in one call: np.linalg.lstsq. Pass rcond=None.','W = np.linalg.lstsq(X, A, rcond=None)[0]'],
 starter:r`import numpy as np
 import lab
 
+def features(S):
+    """x, z, their squares and cubes, and a constant. Enough to fit a curved path."""
+    S = np.atleast_2d(S)
+    return np.column_stack([S, S**2, S**3, np.ones(len(S))])
+
 def fit_bc(S, A):
-    """S: (N,2) states, A: (N,2) expert actions. Return W with shape (3,2)."""
-    X = np.hstack([S, np.ones((len(S), 1))])   # add a constant 1 to each state
+    """S: (N,2) states, A: (N,2) expert actions. Return W with shape (7,2)."""
+    X = features(S)
     # TODO: solve for the W that makes X @ W closest to A
-    W = np.zeros((3, 2))
+    W = np.zeros((7, 2))
     return W
 
 S, A = lab.demos()
 W = fit_bc(S, A)
-policy = lambda s: np.append(s, 1) @ W
+policy = lambda s: (features(s) @ W)[0]
 
-print("training error:", np.abs(np.hstack([S, np.ones((len(S), 1))]) @ W - A).mean().round(4))
-print("distance from path when we run it:", round(lab.score(policy), 3))
+print("average error on the demos:", np.abs(features(S) @ W - A).mean().round(4), " (one step is", lab.SPEED, "long)")
+print("distance from path, no pushes:   ", lab.distance(lab.rollout(policy, nudge=0)).mean().round(3))
+print("distance from path, small pushes:", round(lab.score(policy), 3), "  expert:", round(lab.score(lab.expert), 3))
 lab.show(S, "black")                 # expert
-lab.show(lab.rollout(policy), "red") # your cloned policy
+lab.show(lab.rollout(policy), "red") # your cloned policy, with small pushes
 `,
-solution:[['W = np.zeros((3, 2))','W = np.linalg.lstsq(X, A, rcond=None)[0]']],
+solution:[['W = np.zeros((7, 2))','W = np.linalg.lstsq(X, A, rcond=None)[0]']],
 check:r`
 import numpy as np
-r = np.random.default_rng(0); S_ = r.normal(size=(200, 2)); W_ = r.normal(size=(3, 2))
-X_ = np.hstack([S_, np.ones((200, 1))]); A_ = X_ @ W_ + 0.3 * r.normal(size=(200, 2)); best = np.linalg.lstsq(X_, A_, rcond=None)[0]
+r = np.random.default_rng(0); S_ = r.normal(size=(200, 2)); X_ = features(S_)
+A_ = X_ @ r.normal(size=(7, 2)) + 0.3 * r.normal(size=(200, 2)); best = np.linalg.lstsq(X_, A_, rcond=None)[0]
 got = np.asarray(fit_bc(S_, A_))
-assert got.shape == (3, 2), f"W should have shape (3, 2), yours is {got.shape}."
-assert np.allclose(got, best, atol=1e-4), "W does not match the least squares answer yet. Did you use all the rows?"
-`,after:'Look at the 3D view. A straight-line model cannot match a curved path: each step is off by about half a step length, even on the expert\'s own states. That is underfitting, and a stronger model fixes it. Clip 2 is about a different problem: a policy that is accurate on the expert\'s states and still fails, because its mistakes take it to states it never saw.'},
+assert got.shape == (7, 2), f"W should have shape (7, 2), yours is {got.shape}."
+assert np.allclose(got, best, atol=1e-3), "W does not match the least squares answer yet. Did you use all the rows?"
+`,after:'Look at the three numbers. Your fit is nearly perfect on the demos, and fine when nothing pushes the arm. Small pushes knock it off the path, and the demos never showed how to get back. That is clip 2.'},
 mistakes:{title:'Simulate the tightrope',task:'Write `run_once`: one rollout of length `T`. Each step on the rope has chance `eps` of a mistake. After the first mistake, every step (including that one) costs 1. Return the total cost.',
-hint:'Keep a boolean `fallen`. Each step: if not fallen and rng.random() < eps, set it to True. If fallen, add 1.',
+hint:['Each step has two parts: maybe fall, then count the step if you have fallen.','rng.random() < eps is True with chance eps. Only check it while not fallen.','if not fallen and rng.random() < eps: fallen = True. Then, if fallen: cost += 1.'],
 starter:r`import numpy as np
 
 def run_once(eps, T, rng):
@@ -60,7 +66,7 @@ m = np.mean([run_once(0.02, 60, r) for _ in range(6000)]); want = sum(1 - 0.98 *
 assert abs(m - want) < 1.2, f"For eps=0.02 and T=60 the average should be about {want:.1f}, yours is {m:.1f}."
 `,after:'Read the ratio column. Independent errors would keep it at 1. Here it roughly doubles each time T doubles, which is the extra factor of T in O(εT²). Now set eps to 0.01 and the doubling fades, because a run cannot make more than T mistakes.'},
 bins:{title:'Give the policy more than one mode',task:'Demos go around the mug at −0.75 or +0.75. The mug covers −0.32 to 0.32. Write `sample_bins`: build a histogram of the demo actions, then sample from it.',
-hint:'counts, edges = np.histogram(actions, bins=n_bins, range=(-1.2, 1.2)). Pick bins with rng.choice(n_bins, size=n, p=counts/counts.sum()), then add a uniform offset inside the bin.',
+hint:['A histogram policy picks a bin with the chance the data gives it, then a random spot inside that bin.','np.histogram(actions, bins=n_bins, range=(-1.2, 1.2)) gives counts and edges. rng.choice(n_bins, size=n, p=...) picks bins.','p is counts / counts.sum(). A sample is edges[i] + (edges[1] - edges[0]) * rng.random(n).'],
 starter:r`import numpy as np
 rng = np.random.default_rng(0)
 
@@ -93,7 +99,7 @@ assert 0.2 < h2 < 0.35, f"With only 2 bins, about 27% of samples should still hi
 assert len(np.unique(x.round(3))) > 100, "Samples should spread out inside each bin, not sit on the bin edge."
 `,after:'With 2 or 5 bins, some bins overlap the mug, so samples still hit it. With enough bins both routes come out cleanly. Now picture doing this for 7 joints at once, and you see why the lecture predicts one dimension at a time.'},
 relabel:{title:'Turn play data into goal-reaching data',task:'Write `relabel`. For one trajectory, return every tuple (state, goal, action) where the goal is a state that came later in the same trajectory.',
-hint:'Two loops: t from 0 to len(actions)-1, and h from t+1 to len(states)-1. Append (states[t], states[h], actions[t]).',
+hint:['Any state that comes later in the same run was reached, so it is a goal for every step before it.','Use two loops: t over the actions, and h over the states after t.','for h in range(t + 1, len(states)): data.append((states[t], states[h], actions[t]))'],
 starter:r`import numpy as np
 import lab
 rng = np.random.default_rng(3)
@@ -140,7 +146,7 @@ assert got == want, "Each goal must come after its state in the trajectory."
 assert all(np.allclose(a, 20) for _, _, a in D), "The action should be the one taken at the earlier state."
 `,after:'60 trajectories became about 76,000 examples and nobody labeled anything. The same relabeling trick comes back in the RL lectures as hindsight experience replay.'},
 dagger:{title:'Write DAgger',task:'Fill in the loop from the slide. You have `lab.fit(S, A)`, which trains a policy, `lab.rollout(policy, seed=i)`, which returns visited states, and `lab.expert(states)`, which returns the right actions.',
-hint:'Inside the loop: visited = lab.rollout(policy, seed=i); labels = lab.expert(visited); S = np.vstack([S, visited]); A = np.vstack([A, labels]); policy = lab.fit(S, A).',
+hint:['Which states does the new data come from, and who picks the actions for them?','Three helpers do the work: lab.rollout for the states, lab.expert for the labels, lab.fit to train. Stack arrays with np.vstack.','visited = lab.rollout(policy, seed=i). labels = lab.expert(visited). Then stack both onto S and A, and fit again.'],
 starter:r`import numpy as np
 import lab
 
@@ -188,16 +194,16 @@ assert not np.allclose(runs[0][0], runs[-1][0]), "Every round ran the same polic
 assert lab.score(p) < 0.6 * lab.score(lab.fit(*lab.demos())), "The final policy is not much better than cloning. Did you retrain after adding data?"
 `,after:'Try this next: change `lab.expert(visited)` to `policy(s)` for each visited state. The data still grows, but nothing improves. The expert label is what matters, not the volume.'},
 flow:{title:'Sample from a flow matching policy',task:'The training half is done: `fit_velocity` learns $v(x,\\tau)$ from straight lines between noise and demo actions. Write `sample`: start at noise, then take `n_steps` Euler steps from $\\tau=0$ to $1$.',
-hint:'x = rng.normal(size=n); for i in range(n_steps): x = x + v(x, i / n_steps) / n_steps.',
+hint:['You have a point and a velocity. Move a little in that direction, look up the new velocity, repeat.','Each step has size 1/n_steps. At step i the time is tau = i / n_steps.','for i in range(n_steps): x = x + v(x, i / n_steps) / n_steps'],
 starter:r`import numpy as np
 rng = np.random.default_rng(0)
 demo = lambda n: rng.choice([-0.75, 0.75], size=n) + 0.13 * rng.normal(size=n)
 
 def fit_velocity(n=60000, nt=40, nx=81):
-    """Flow matching. Predict a1 - a0 from (a_tau, tau). A lookup table stands in for the network."""
-    a1, a0, tau = demo(n), rng.normal(size=n), rng.random(n)
-    a_tau = tau * a1 + (1 - tau) * a0              # a point on the straight line
-    target = a1 - a0                               # the slope of that line
+    """Flow matching. Predict demo - noise from (a_tau, tau). A lookup table stands in for the network."""
+    good, noise, tau = demo(n), rng.normal(size=n), rng.random(n)
+    a_tau = tau * good + (1 - tau) * noise         # a point on the straight line
+    target = good - noise                          # the slope of that line
     ti = np.minimum((tau * nt).astype(int), nt - 1)
     xi = np.clip(((a_tau + 3) / 6 * nx).astype(int), 0, nx - 1)
     total, count = np.zeros((nt, nx)), np.zeros((nt, nx))

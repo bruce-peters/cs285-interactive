@@ -1,11 +1,14 @@
 // Runs Python off the main thread, so an infinite loop can be stopped by killing the worker.
 const V='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';importScripts(V+'pyodide.js');
 const say=(k,d)=>postMessage({k,d});
+// Printed lines go out in batches, and only the first 2,000 are kept, so a print loop cannot freeze the page.
+const MAX=2000;let buf=[],sent=0,last=0;const flush=()=>{if(buf.length)say('out',buf.join('\n'));buf=[];last=performance.now()};
+const print=s=>{if(++sent<=MAX)buf.push(s);else if(sent===MAX+1)buf.push(`(only the first ${MAX} lines are shown)`);if(buf.length&&performance.now()-last>60)flush()};
 const ready=(async()=>{say('status','Downloading Python (first run only)…');const py=await loadPyodide({indexURL:V});say('status','Loading NumPy…');await py.loadPackage('numpy');
   const r=await fetch('../py/lab.py');if(!r.ok)throw Error('Could not load the exercise helpers');py.FS.writeFile('/home/pyodide/lab.py',await r.text());return py})();
 ready.then(()=>say('ready'),e=>say('fatal',String(e.message||e)));
 onmessage=async({data:{code,check}})=>{let py;try{py=await ready}catch{return}
-  py.setStdout({batched:s=>say('out',s)});py.setStderr({batched:s=>say('out',s)});
+  buf=[];sent=0;last=0;py.setStdout({batched:print});py.setStderr({batched:print});
   try{if(/matplotlib/.test(code)){say('status','Loading matplotlib…');await py.loadPackage('matplotlib')}say('status','Running…');
     py.globals.set('_code',code);py.globals.set('_check',check||'');
     const r=py.runPython(`
@@ -38,4 +41,4 @@ def _go():
         plt.close("all")
     res["draws"] = lab._draws
     return json.dumps(res)
-_go()`);say('done',JSON.parse(r))}catch(e){say('done',{ok:false,pass:null,err:String(e.message||e).split('\n').slice(-3).join('\n'),figs:[],draws:[]})}};
+_go()`);flush();say('done',JSON.parse(r))}catch(e){flush();say('done',{ok:false,pass:null,err:String(e.message||e).split('\n').slice(-3).join('\n'),figs:[],draws:[]})}};
