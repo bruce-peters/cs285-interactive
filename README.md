@@ -2,10 +2,16 @@
 
 Study site for Berkeley CS285 (Fall 2023 clips plus Spring 2026 updates). Static files, no build step.
 
+Live at https://bruce-peters.github.io/cs285-interactive/
+
 - Run it: `npm start`, then open http://localhost:8000
 - Test it: `npm test` (robot joints, demo math, quiz answer lengths, every Python exercise with right and wrong answers; needs Node 20+ and NumPy)
 
 Notes, answers, code, video times and demo steps are saved in the browser. There is no account or server.
+
+## Publish
+
+The site is served from the `gh-pages` branch, which is a copy of `main`: `git push origin main:gh-pages`.
 
 ## Add a lecture
 
