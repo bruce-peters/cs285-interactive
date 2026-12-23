@@ -15,7 +15,7 @@ export function run(D,goal,mode,s=START,steps=75){const path=[s.slice()];let[x,z
     const n=Math.hypot(vx,vz)||1;x=Math.max(-B[0],Math.min(B[0],x+vx/n*ST));z=Math.max(-B[1],Math.min(B[1],z+vz/n*ST));path.push([x,z]);
     if(mode==='one'&&Math.hypot(x-P1[0],z-P1[1])<.12)break}return path}
 export default function goals(st,ui){
-  const tb=st.table(4.4,2.9),arm=new Arm(st),tr=st.group(),ro=st.group(),tiles=st.group();
+  const tb=st.table(),arm=new Arm(st),tr=st.group(),ro=st.group(),tiles=st.group();arm.grip=.004;
   const pin=st.mesh(new THREE.TorusGeometry(.13,.035,12,32),C.yellow,[0,.03,0]);pin.rotation.x=-Math.PI/2;
   const lg=st.label('goal g',[0,.3,0]);st.label('start',[START[0],.2,START[1]]);
   let all=wander(120),D=[],path=[START],dist=0,t=0,cov=0;
@@ -36,12 +36,12 @@ export default function goals(st,ui){
       {text:'Now drop to 6 trajectories. The bare patches are places no run ever reached, and goals there fail. Relabeling reuses data, but it cannot invent coverage.',set:{mode:'any',n:6,gx:.6,gz:.4}}],
     update(p){const s=p.mode+p.n;if(s!==sig){sig=s;const use=all.slice(0,+p.n);D=pairs(use,p.mode);tr.wipe();tiles.wipe();
         const kept=p.mode==='one'?use.filter(q=>hitAt(q)>0):use;
-        for(const q of use){const k=kept.includes(q);st.line(q.map(a=>[a[0],.015,a[1]]),{width:k?1.8:1.2,color:k?C.ink:C.grey,opacity:k?.6:.35,parent:tr})}
+        for(const q of use){const k=kept.includes(q);st.line(q.map(a=>[a[0],.015,a[1]]),{width:k?1.4:1,color:k?C.ink:C.grey,opacity:k?.32:.3,parent:tr})}
         let hit=0,tot=0;for(let i=0;i<19;i++)for(let j=0;j<12;j++){const x=-1.9+.1+i*.2,z=-1.2+.1+j*.2;let c=0;for(const d of D)if(Math.abs(d[2]-x)<.1&&Math.abs(d[3]-z)<.1)c++;tot++;if(c)hit++;else continue;
-          const m=new THREE.Mesh(new THREE.BoxGeometry(.18,.01,.18),new THREE.MeshBasicMaterial({color:C.yellow,transparent:true,opacity:Math.min(.65,.18+c/90)}));m.position.set(x,.006,z);tiles.add(m)}cov=hit/tot}
+          const m=new THREE.Mesh(new THREE.BoxGeometry(.18,.01,.18),new THREE.MeshBasicMaterial({color:C.yellow,transparent:true,opacity:Math.min(.38,.12+c/160)}));m.position.set(x,.006,z);tiles.add(m)}cov=hit/tot}
       const g=[+p.gx,+p.gz];pin.position.set(g[0],.03,g[1]);lg.pos.set(g[0],.32,g[1]);path=run(D,g,p.mode);const e=path.at(-1);dist=Math.hypot(e[0]-g[0],e[1]-g[1]);t=0;
       ro.wipe();st.line(path.map(a=>[a[0],.05,a[1]]),{color:C.red,width:5,parent:ro})},
     frame(dt){t=Math.min(path.length-1,t+dt*22);const i=Math.floor(t),a=path[i],b=path[Math.min(i+1,path.length-1)],k=t-i;arm.tip(a[0]+(b[0]-a[0])*k,.12,a[1]+(b[1]-a[1])*k)},
     live:p=>({big:[[D.length.toLocaleString(),'training examples from the same play data'],[Math.round(cov*100)+'%','of the table covered by goals'],[dist<.15?'reached':'missed by '+dist.toFixed(2),'result for this goal',dist>=.15]],
       tex:p.mode==='one'?String.raw`\max_\theta \log\pi_\theta(a_t\mid s_t)\qquad\text{no }g\text{, so every request gets the same answer}`:String.raw`\text{for each run: }\max_\theta\;\log\pi_\theta(a_t\mid s_t,\,g=s_{t+h})\qquad\text{the goal is whatever came later}`})}}
-goals.view={eye:[2.2,5.2,5],look:[0,.35,-.1]};
+goals.view={eye:[2.4,5.8,6.6],look:[0,.75,-.6]};

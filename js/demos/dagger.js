@@ -14,7 +14,7 @@ export function roll(pi,nudge,seed,gate=null){const u=rng(seed),P=[],lab=[];let 
 export const demoSet=(rec,seed=2)=>{const D=[];for(let k=0;k<3;k++){const{P}=roll(expert,rec?.05:0,seed+k);for(const p of P)D.push([...p,...expert(...p)])}return D};
 export const score=(D,n)=>{const pi=nn(D);let s=0;for(let k=0;k<8;k++)s+=roll(pi,n,900+k).dev;return s/8};
 export default function dagger(st,ui){
-  st.table();const arm=new Arm(st);
+  st.table();const arm=new Arm(st);arm.holdGlue();
   st.line(line.map(p=>[p[0],.012,p[1]]),{width:9,color:C.pale});st.label('glue path to follow',[1.1,.05,curveZ(1.1)+.25]);
   const data=st.group(),runs=st.group(),tmp=st.group();
   let D=[],round=0,phase=0,hist=[],last=null,fresh=[],t=0,P=[];
@@ -44,9 +44,9 @@ export default function dagger(st,ui){
       {text:'From the 2026 lecture: labeling frame by frame is awkward for people, so on real arms the operator grabs control only when things go wrong. See how the error compares.',set:{mode:'gate',nudge:.03,rec:false},run:()=>pending=22},
       {text:'Last one: zero rounds of DAgger, but the first demos contain slips and corrections. This is the "paradox" from clip 2. Messier demos can train a better policy.',set:{mode:'label',nudge:.03,rec:true},run:()=>pending=2}],
     update(p,ch){if('step'in ch)return;reset(p);if(pending!=null){const n=pending;pending=null;for(let i=0;i<n;i++)doPhase(p)}},
-    frame(dt){if(!P.length)return arm.tip(X0,.12,curveZ(X0));t=t+dt*26;if(t>P.length+20)t=0;const q=P[Math.min(P.length-1,Math.floor(t))];const c=arm.pos;arm.tip(c.x+(q[0]-c.x)*.35,.1,c.z+(q[1]-c.z)*.35)},
+    frame(dt){if(!P.length)return arm.tip(X0,.03,curveZ(X0));t=t+dt*26;if(t>P.length+20)t=0;const q=P[Math.min(P.length-1,Math.floor(t))];const c=arm.pos;arm.tip(c.x+(q[0]-c.x)*.35,.03,c.z+(q[1]-c.z)*.35)},
     live:()=>({big:[[names[phase],'up next'],[round,'rounds done'],[D.length,'labeled examples'],[hist.at(-1)[1].toFixed(3),'average distance from the path',hist.at(-1)[1]>.12]],
       tex:String.raw`\mathcal D\leftarrow\mathcal D\cup\mathcal D_\pi\qquad |\mathcal D|=${D.length}\qquad \text{goal: }p_{data}(o_t)\approx p_{\pi_\theta}(o_t)`}),
     plotLabel:'Average distance from the path after each DAgger round',
     plot(svg){chart(svg,{x:[0,Math.max(5,hist.at(-1)[0])],y:[0,Math.max(...hist.map(h=>h[1]),.05)*1.1],xl:'DAgger rounds',yl:'average distance from path',series:[{pts:[[0,EX],[Math.max(5,hist.at(-1)[0]),EX]],color:'currentColor',label:'expert',dash:1},{pts:hist,color:'var(--red)',label:'policy',dots:1}]})}}}
-dagger.view={eye:[.3,5.1,4.9],look:[0,.3,-.15]};
+dagger.view={eye:[2.4,5.8,6.4],look:[0,.8,-.6]};

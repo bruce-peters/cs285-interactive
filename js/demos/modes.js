@@ -4,7 +4,7 @@ export const MU=.75,SD=.13,MUG=.32;
 export const pdf=(x,m,s)=>Math.exp(-((x-m)**2)/(2*s*s))/(s*Math.sqrt(2*Math.PI));
 export default function modes(st){
   st.table();const arm=new Arm(st);
-  const mug=st.mesh(new THREE.CylinderGeometry(MUG-.06,MUG-.09,.55,32),C.ink,[0,.275,0]);
+  st.mug();arm.grip=.002; // MUG is the mug's radius plus room for the fingers
   st.label('mug',[0,.72,0]);st.label('start',[-1.8,.1,0]);st.label('goal',[1.8,.1,0]);
   const demos=st.group(),fan=st.group(),curve=st.group();const lbl=st.label('',[0,1.4,0]);
   const path=a=>Array.from({length:31},(_,i)=>{const u=i/30;return[-1.75+3.5*u,.06,a*Math.sin(Math.PI*u)**1.3]});
@@ -35,6 +35,6 @@ export default function modes(st){
       const sh=new THREE.Shape(),K=.42,N=240;sh.moveTo(-1.35,0);let top=0,tz=0;for(let i=0;i<=N;i++){const z=-1.35+2.7*i/N,h=Math.min(1.5,K*cur.d(z));if(h>top)top=h,tz=z;sh.lineTo(z,h)}sh.lineTo(1.35,0);
       const g=new THREE.ShapeGeometry(sh);const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:C.red,transparent:true,opacity:.4,side:THREE.DoubleSide,depthWrite:false}));m.rotation.y=-Math.PI/2;m.position.set(0,.6,0);curve.add(m);
       lbl.pos.set(0,.75+top,tz);lbl.text('most likely action')},
-    frame(dt){t=(t+dt*.32)%acts.length;const a=acts[Math.floor(t)],u=Math.min(1,(t%1)*1.25);let x=-1.75+3.5*u,z=a*Math.sin(Math.PI*u)**1.3;if(Math.abs(a)<MUG&&x>-Math.sqrt(MUG*MUG-z*z)-.05)x=-Math.sqrt(Math.max(0,MUG*MUG-z*z))-.05;arm.tip(x,.2,z)},
+    frame(dt){t=(t+dt*.32)%acts.length;const a=acts[Math.floor(t)],u=Math.min(1,(t%1)*1.25);let x=-1.75+3.5*u,z=a*Math.sin(Math.PI*u)**1.3;if(Math.abs(a)<MUG&&x>-Math.sqrt(MUG*MUG-z*z)-.02)x=-Math.sqrt(Math.max(0,MUG*MUG-z*z))-.02;arm.tip(x,.3,z)},
     live:p=>({big:[[Math.round(crash*100)+'%','of sampled actions hit the mug',crash>.05],[p.head==='gauss'?((1-2*p.w)*MU).toFixed(2):p.head==='mix'?'±'+MU:p.bins+' bins',p.head==='gauss'?'predicted mean (0 is the mug)':'what the policy can express']],tex:cur.tex})}}
-modes.view={eye:[-4,3.9,4.9],look:[0,.5,.05]};
+modes.view={eye:[-4.5,4.5,6.4],look:[0,.85,-.6]};

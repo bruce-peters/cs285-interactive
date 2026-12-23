@@ -1,4 +1,4 @@
-// Shared 3D stage: scene, camera, labels, fat lines and a simple robot arm.
+// Shared 3D stage: scene, camera, labels, fat lines and real-size props.
 // Colours mean the same thing everywhere, and match the lecture slides:
 // black = expert / training data, red = learned policy, yellow = robot and newly added data.
 import * as THREE from 'three';
@@ -6,8 +6,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {Line2} from 'three/addons/lines/Line2.js';
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
-export {THREE};
-export const C={ground:0xd8d8d4,table:0xf6f6f3,ink:0x111111,red:0xd7261e,yellow:0xffd400,grey:0x8b8b86,pale:0xb9b9b3};
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+export {THREE};export {Arm} from './robot.js';
+export const C={ground:0xd5d8d8,table:0xaeb3b1,ink:0x111111,red:0xd7261e,yellow:0xffd400,grey:0x8b8b86,pale:0xb9b9b3};
 export const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export function rng(seed=1){let a=seed>>>0;const u=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -21,9 +22,10 @@ export class Stage{
     this.r.shadowMap.enabled=true;this.r.shadowMap.type=THREE.PCFSoftShadowMap;el.append(this.r.domElement);
     this.ctl=new OrbitControls(this.cam,this.r.domElement);this.ctl.target.copy(this.look);this.ctl.enableDamping=true;this.ctl.enableZoom=false;this.ctl.maxPolarAngle=1.5;
     this.r.domElement.style.touchAction='pan-y';
-    this.scene.add(new THREE.HemisphereLight(0xffffff,0xb0b0a8,2.1));
-    const d=new THREE.DirectionalLight(0xffffff,2);d.position.set(3,7,4);d.castShadow=true;d.shadow.mapSize.set(1024,1024);
-    Object.assign(d.shadow.camera,{left:-5,right:5,top:5,bottom:-5});d.shadow.radius=4;d.shadow.normalBias=.03;this.scene.add(d);
+    const pm=new THREE.PMREMGenerator(this.r),room=new RoomEnvironment();this.env=pm.fromScene(room,.04);this.scene.environment=this.env.texture;this.scene.environmentIntensity=.42;room.dispose();pm.dispose();
+    this.scene.add(new THREE.HemisphereLight(0xffffff,0x9a9a94,.55));
+    const d=new THREE.DirectionalLight(0xffffff,2.1);d.position.set(4,8,3);d.castShadow=true;d.shadow.mapSize.set(1024,1024);
+    Object.assign(d.shadow.camera,{left:-5,right:5,top:6,bottom:-5});d.shadow.radius=4;d.shadow.normalBias=.03;this.scene.add(d);
     this.vis=true;this.frame=()=>{};this.after=null;
     this.ro=new ResizeObserver(()=>this.size());this.ro.observe(el);
     this.io=new IntersectionObserver(e=>this.vis=e[0].isIntersecting);this.io.observe(el);
@@ -41,7 +43,18 @@ export class Stage{
   label(text,pos){const el=document.createElement('div');el.className='lbl';el.textContent=text;this.el.append(el);
     const l={el,pos:new THREE.Vector3(...pos),on:true,text(t){if(el.textContent!==t)el.textContent=t}};this.labels.push(l);return l}
   mesh(geo,color,pos=[0,0,0],opt={}){const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.62,metalness:.04,...opt}));m.position.set(...pos);m.castShadow=!opt.transparent;m.receiveShadow=true;this.scene.add(m);return m}
-  table(w=4.4,d=2.9){const t=this.mesh(new THREE.BoxGeometry(w,.12,d),C.table,[0,-.06,0]);t.castShadow=false;return t}
+  // front edge at z = d/2; it runs back far enough to carry the robot's base
+  table(w=4.4,d=2.9,back=3.45){const D=d/2+back,t=this.mesh(new THREE.BoxGeometry(w,.12,D),C.table,[0,-.06,d/2-D/2]);t.castShadow=false;return t}
+  // 8 cm wide, 9 cm tall
+  mug(x=0,z=0,color=0x4f6472){const g=this.group(),mat=new THREE.MeshStandardMaterial({color,roughness:.28,side:THREE.DoubleSide}),v=(a,b)=>new THREE.Vector2(a,b);
+    const cup=new THREE.Mesh(new THREE.LatheGeometry([v(0,.02),v(.17,.02),v(.195,0),v(.21,.03),v(.216,.47),v(.206,.486),v(.194,.47),v(.188,.06),v(0,.05)],48),mat),h=new THREE.Mesh(new THREE.TorusGeometry(.115,.026,12,32,Math.PI*1.12),mat);
+    h.position.set(.2,.25,0);h.rotation.z=-Math.PI*.56;[cup,h].forEach(m=>{m.castShadow=m.receiveShadow=true;g.add(m)});g.position.set(x,0,z);return g}
+  // A depth camera the size of an Intel RealSense D435 (9 x 2.5 x 2.5 cm) on a post
+  camera(pos,look){const g=this.group(),body=(geo,c,p,o={})=>{const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:c,roughness:.4,...o}));m.position.set(...p);m.castShadow=true;g.add(m);return m};
+    body(new THREE.CapsuleGeometry(.0675,.35,8,24),0xc9cdd0,[0,0,0],{metalness:.7}).rotation.z=Math.PI/2;body(new THREE.BoxGeometry(.4,.1,.02),0x0c0d0e,[0,0,-.062]);
+    for(const x of[-.15,-.02,.08,.16])body(new THREE.CylinderGeometry(.03,.03,.02,20),0x20262b,[x,0,-.07],{roughness:.1}).rotation.x=Math.PI/2;
+    g.position.set(...pos);g.lookAt(new THREE.Vector3(...pos).multiplyScalar(2).sub(new THREE.Vector3(...look)));
+    const post=this.mesh(new THREE.CylinderGeometry(.03,.03,pos[1]+1.2,16),0x2b2e30,[pos[0],(pos[1]-1.2)/2-.06,pos[2]+.06],{metalness:.6});g.post=post;return g}
   // pts: [[x,y,z],...]. colors: optional [[r,g,b],...]
   line(pts,{color=C.ink,width=2.5,opacity=1,colors=null,parent=this.scene}={}){
     if(pts.length<2)pts=[pts[0]??[0,0,0],pts[0]??[0,0,0]];
@@ -49,27 +62,8 @@ export class Stage{
     const m=new LineMaterial({color:colors?0xffffff:color,linewidth:width,vertexColors:!!colors,transparent:opacity<1,opacity,depthWrite:opacity>=1});
     const l=new Line2(g,m);parent.add(l);return l}
   group(){const g=new THREE.Group();this.scene.add(g);g.wipe=()=>{for(const c of [...g.children]){g.remove(c);c.geometry?.dispose();c.material?.dispose()}};return g}
-  dispose(){this.r.setAnimationLoop(null);this.ro.disconnect();this.io.disconnect();this.ctl.dispose();
+  dispose(){this.dead=true;this.env?.dispose();this.r.setAnimationLoop(null);this.ro.disconnect();this.io.disconnect();this.ctl.dispose();
     this.scene.traverse(o=>{o.geometry?.dispose();const m=o.material;m&&(Array.isArray(m)?m:[m]).forEach(x=>x.dispose())});this.r.dispose();this.r.forceContextLoss();this.el.replaceChildren()}
-}
-
-// Two-link arm. tip(x,y,z) solves the joint angles so the gripper lands there.
-export class Arm{
-  constructor(st,base=[0,0,-1.9]){this.base=new THREE.Vector3(...base);this.L=1.85;this.pos=new THREE.Vector3(0,.8,0);
-    const cy=(r,c)=>st.mesh(new THREE.CylinderGeometry(r,r,1,24),c),ba=(r,c)=>st.mesh(new THREE.SphereGeometry(r,24,16),c);
-    st.mesh(new THREE.CylinderGeometry(.3,.36,.18,32),C.ink,[base[0],.03,base[2]]);
-    this.col=cy(.17,C.yellow);this.a=cy(.12,C.yellow);this.b=cy(.09,C.yellow);this.w=cy(.05,C.ink);
-    this.j=[ba(.2,C.ink),ba(.15,C.ink),ba(.1,C.ink)];
-    this.f=[-1,1].map(()=>st.mesh(new THREE.BoxGeometry(.03,.16,.06),C.ink));this.tip(0,.8,0)}
-  span(m,p,q){m.position.copy(p).add(q).multiplyScalar(.5);const d=q.clone().sub(p);m.scale.y=d.length();m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize())}
-  tip(x,y,z){this.pos.set(x,y,z);const s=this.base.clone().setY(.5),w=new THREE.Vector3(x,y+.42,z),d=w.clone().sub(s);
-    const max=2*this.L-.01;if(d.length()>max)d.setLength(max),w.copy(s).add(d);
-    const h=Math.sqrt(this.L**2-(d.length()/2)**2),n=new THREE.Vector3(d.x,0,d.z);n.lengthSq()<1e-6&&n.set(0,0,1);n.normalize();
-    const up=new THREE.Vector3(0,1,0),dir=d.clone().normalize(),perp=up.sub(dir.clone().multiplyScalar(dir.y)).normalize();
-    const e=s.clone().add(d.clone().multiplyScalar(.5)).add(perp.multiplyScalar(h));
-    this.span(this.col,this.base.clone().setY(.1),s);this.span(this.a,s,e);this.span(this.b,e,w);
-    const g=w.clone();g.y-=.28;this.span(this.w,w,g);[s,e,w].forEach((p,i)=>this.j[i].position.copy(p));
-    this.f.forEach((m,i)=>m.position.set(g.x+(i?.06:-.06),g.y-.05,g.z))}
 }
 
 // Small line chart. series: [{pts:[[x,y]],color,label,dash}]

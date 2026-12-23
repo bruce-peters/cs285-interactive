@@ -5,7 +5,7 @@ export function mountDemo(el,factory){
   el.innerHTML=`<div class="stage" role="img" aria-label="Interactive 3D scene. Drag to rotate."></div><div class="walk"><p aria-live="polite"></p><div class="bs"><button class="btn back">Back</button><button class="btn next">Next</button></div></div><div class="live"></div><div class="ctl"></div>`;
   const $=s=>el.querySelector(s);let stage;
   try{stage=new Stage($('.stage'),factory.view)}catch(e){$('.stage').innerHTML='<p style="padding:20px">This browser could not start 3D graphics (WebGL). The rest of the page still works.</p>';$('.walk').remove();return()=>{}}
-  const p={},inputs={},box=$('.ctl'),live=$('.live');
+  el.stage=stage;const p={},inputs={},box=$('.ctl'),live=$('.live');
   const d=factory(stage,{p,refresh:()=>show(),set});
   for(const c of d.controls){
     if(c.type==='button'){const b=document.createElement('button');b.className='btn'+(c.go?' go':'');b.textContent=c.label;b.onclick=()=>{c.run();show()};box.append(b);inputs[c.id]={el:b};continue}
