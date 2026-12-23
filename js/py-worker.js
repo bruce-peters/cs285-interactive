@@ -1,0 +1,41 @@
+// Runs Python off the main thread, so an infinite loop can be stopped by killing the worker.
+const V='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';importScripts(V+'pyodide.js');
+const say=(k,d)=>postMessage({k,d});
+const ready=(async()=>{say('status','Downloading Python (first run only)…');const py=await loadPyodide({indexURL:V});say('status','Loading NumPy…');await py.loadPackage('numpy');
+  const r=await fetch('../py/lab.py');if(!r.ok)throw Error('Could not load the exercise helpers');py.FS.writeFile('/home/pyodide/lab.py',await r.text());return py})();
+ready.then(()=>say('ready'),e=>say('fatal',String(e.message||e)));
+onmessage=async({data:{code,check}})=>{let py;try{py=await ready}catch{return}
+  py.setStdout({batched:s=>say('out',s)});py.setStderr({batched:s=>say('out',s)});
+  try{if(/matplotlib/.test(code)){say('status','Loading matplotlib…');await py.loadPackage('matplotlib')}say('status','Running…');
+    py.globals.set('_code',code);py.globals.set('_check',check||'');
+    const r=py.runPython(`
+import sys, json, traceback, os
+os.environ["MPLBACKEND"] = "AGG"
+def _go():
+    import lab
+    lab._draws.clear()
+    ns, res = {"__name__": "__main__"}, {"ok": True, "pass": None, "err": "", "figs": []}
+    def tidy(tag):
+        t, e, tb = sys.exc_info(); src = _code.split(chr(10))
+        rows = [f"  line {f.lineno}: {src[f.lineno-1].strip() if f.lineno <= len(src) else ''}".rstrip() for f in traceback.extract_tb(tb) if f.filename == "your code"]
+        if t is SyntaxError or issubclass(t, SyntaxError): rows = [f"  line {e.lineno}: {(e.text or '').strip()}"]
+        return "\\n".join(rows[-4:] + [f"{t.__name__}: {e.msg if isinstance(e, SyntaxError) else e}"])
+    try:
+        exec(compile(_code, "your code", "exec"), ns)
+    except BaseException:
+        res["ok"], res["err"] = False, tidy("code")
+    if res["ok"] and _check:
+        try:
+            exec(compile(_check, "check", "exec"), ns); res["pass"] = True
+        except AssertionError as e:
+            res["pass"], res["err"] = False, str(e) or "Not quite yet."
+        except BaseException:
+            res["pass"], res["err"] = False, "The check could not run your function.\\n" + tidy("check")
+    if "matplotlib.pyplot" in sys.modules:
+        import io, base64, matplotlib.pyplot as plt
+        for n in plt.get_fignums():
+            b = io.BytesIO(); plt.figure(n).savefig(b, format="png", dpi=110, bbox_inches="tight"); res["figs"].append(base64.b64encode(b.getvalue()).decode())
+        plt.close("all")
+    res["draws"] = lab._draws
+    return json.dumps(res)
+_go()`);say('done',JSON.parse(r))}catch(e){say('done',{ok:false,pass:null,err:String(e.message||e).split('\n').slice(-3).join('\n'),figs:[],draws:[]})}};

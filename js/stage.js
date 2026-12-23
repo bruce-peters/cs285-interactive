@@ -1,0 +1,81 @@
+// Shared 3D stage: scene, camera, labels, fat lines and a simple robot arm.
+// Colours mean the same thing everywhere, and match the lecture slides:
+// black = expert / training data, red = learned policy, yellow = robot and newly added data.
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {Line2} from 'three/addons/lines/Line2.js';
+import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+export {THREE};
+export const C={ground:0xd8d8d4,table:0xf6f6f3,ink:0x111111,red:0xd7261e,yellow:0xffd400,grey:0x8b8b86,pale:0xb9b9b3};
+export const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+export function rng(seed=1){let a=seed>>>0;const u=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  u.normal=()=>Math.sqrt(-2*Math.log(1-u()))*Math.cos(2*Math.PI*u());return u}
+
+export class Stage{
+  constructor(el,{eye=[3.6,3.4,4.6],look=[0,.2,0]}={}){
+    this.el=el;this.labels=[];this.scene=new THREE.Scene();this.scene.background=new THREE.Color(C.ground);
+    this.cam=new THREE.PerspectiveCamera(38,1,.05,80);this.cam.position.set(...eye);this.eye=new THREE.Vector3(...eye);this.look=new THREE.Vector3(...look);
+    this.r=new THREE.WebGLRenderer({antialias:true});this.r.setPixelRatio(Math.min(devicePixelRatio,2));
+    this.r.shadowMap.enabled=true;this.r.shadowMap.type=THREE.PCFSoftShadowMap;el.append(this.r.domElement);
+    this.ctl=new OrbitControls(this.cam,this.r.domElement);this.ctl.target.copy(this.look);this.ctl.enableDamping=true;this.ctl.enableZoom=false;this.ctl.maxPolarAngle=1.5;
+    this.r.domElement.style.touchAction='pan-y';
+    this.scene.add(new THREE.HemisphereLight(0xffffff,0xb0b0a8,2.1));
+    const d=new THREE.DirectionalLight(0xffffff,2);d.position.set(3,7,4);d.castShadow=true;d.shadow.mapSize.set(1024,1024);
+    Object.assign(d.shadow.camera,{left:-5,right:5,top:5,bottom:-5});d.shadow.radius=4;d.shadow.normalBias=.03;this.scene.add(d);
+    this.vis=true;this.frame=()=>{};this.after=null;
+    this.ro=new ResizeObserver(()=>this.size());this.ro.observe(el);
+    this.io=new IntersectionObserver(e=>this.vis=e[0].isIntersecting);this.io.observe(el);
+    this.size();this.t0=performance.now();
+    this.r.setAnimationLoop(t=>{const dt=Math.max(0,Math.min((t-this.t0)/1000,.05));this.t0=t;if(!this.vis||document.hidden)return;this.frame(dt,t/1000);this.ctl.update();this.draw()});
+  }
+  size(){const w=this.el.clientWidth||600,h=this.el.clientHeight||400;this.w=w;this.h=h;this.r.setSize(w,h);this.cam.aspect=w/h;
+    // step back on narrow screens so the whole table stays in view
+    const k=Math.max(1,1.45/this.cam.aspect);if(!this.moved){this.cam.position.copy(this.look).add(this.eye.clone().sub(this.look).multiplyScalar(k))}
+    this.cam.updateProjectionMatrix();this.draw()}
+  draw(){const r=this.r;r.setViewport(0,0,this.w,this.h);r.setScissorTest(false);r.render(this.scene,this.cam);
+    if(this.after)this.after(r);
+    const v=new THREE.Vector3();for(const l of this.labels){v.copy(l.pos).project(this.cam);const on=l.on&&v.z<1;l.el.hidden=!on;
+      if(on){const w=l.el.offsetWidth,x=Math.max(4,Math.min(this.w-w-4,(v.x+1)/2*this.w-w/2)),y=Math.max(4,Math.min(this.h-24,(1-v.y)/2*this.h-12));l.el.style.transform=`translate(${x}px,${y}px)`}}}
+  label(text,pos){const el=document.createElement('div');el.className='lbl';el.textContent=text;this.el.append(el);
+    const l={el,pos:new THREE.Vector3(...pos),on:true,text(t){if(el.textContent!==t)el.textContent=t}};this.labels.push(l);return l}
+  mesh(geo,color,pos=[0,0,0],opt={}){const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.62,metalness:.04,...opt}));m.position.set(...pos);m.castShadow=!opt.transparent;m.receiveShadow=true;this.scene.add(m);return m}
+  table(w=4.4,d=2.9){const t=this.mesh(new THREE.BoxGeometry(w,.12,d),C.table,[0,-.06,0]);t.castShadow=false;return t}
+  // pts: [[x,y,z],...]. colors: optional [[r,g,b],...]
+  line(pts,{color=C.ink,width=2.5,opacity=1,colors=null,parent=this.scene}={}){
+    if(pts.length<2)pts=[pts[0]??[0,0,0],pts[0]??[0,0,0]];
+    const g=new LineGeometry();g.setPositions(pts.flat());if(colors)g.setColors(colors.flat());
+    const m=new LineMaterial({color:colors?0xffffff:color,linewidth:width,vertexColors:!!colors,transparent:opacity<1,opacity,depthWrite:opacity>=1});
+    const l=new Line2(g,m);parent.add(l);return l}
+  group(){const g=new THREE.Group();this.scene.add(g);g.wipe=()=>{for(const c of [...g.children]){g.remove(c);c.geometry?.dispose();c.material?.dispose()}};return g}
+  dispose(){this.r.setAnimationLoop(null);this.ro.disconnect();this.io.disconnect();this.ctl.dispose();
+    this.scene.traverse(o=>{o.geometry?.dispose();const m=o.material;m&&(Array.isArray(m)?m:[m]).forEach(x=>x.dispose())});this.r.dispose();this.r.forceContextLoss();this.el.replaceChildren()}
+}
+
+// Two-link arm. tip(x,y,z) solves the joint angles so the gripper lands there.
+export class Arm{
+  constructor(st,base=[0,0,-1.9]){this.base=new THREE.Vector3(...base);this.L=1.85;this.pos=new THREE.Vector3(0,.8,0);
+    const cy=(r,c)=>st.mesh(new THREE.CylinderGeometry(r,r,1,24),c),ba=(r,c)=>st.mesh(new THREE.SphereGeometry(r,24,16),c);
+    st.mesh(new THREE.CylinderGeometry(.3,.36,.18,32),C.ink,[base[0],.03,base[2]]);
+    this.col=cy(.17,C.yellow);this.a=cy(.12,C.yellow);this.b=cy(.09,C.yellow);this.w=cy(.05,C.ink);
+    this.j=[ba(.2,C.ink),ba(.15,C.ink),ba(.1,C.ink)];
+    this.f=[-1,1].map(()=>st.mesh(new THREE.BoxGeometry(.03,.16,.06),C.ink));this.tip(0,.8,0)}
+  span(m,p,q){m.position.copy(p).add(q).multiplyScalar(.5);const d=q.clone().sub(p);m.scale.y=d.length();m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize())}
+  tip(x,y,z){this.pos.set(x,y,z);const s=this.base.clone().setY(.5),w=new THREE.Vector3(x,y+.42,z),d=w.clone().sub(s);
+    const max=2*this.L-.01;if(d.length()>max)d.setLength(max),w.copy(s).add(d);
+    const h=Math.sqrt(this.L**2-(d.length()/2)**2),n=new THREE.Vector3(d.x,0,d.z);n.lengthSq()<1e-6&&n.set(0,0,1);n.normalize();
+    const up=new THREE.Vector3(0,1,0),dir=d.clone().normalize(),perp=up.sub(dir.clone().multiplyScalar(dir.y)).normalize();
+    const e=s.clone().add(d.clone().multiplyScalar(.5)).add(perp.multiplyScalar(h));
+    this.span(this.col,this.base.clone().setY(.1),s);this.span(this.a,s,e);this.span(this.b,e,w);
+    const g=w.clone();g.y-=.28;this.span(this.w,w,g);[s,e,w].forEach((p,i)=>this.j[i].position.copy(p));
+    this.f.forEach((m,i)=>m.position.set(g.x+(i?.06:-.06),g.y-.05,g.z))}
+}
+
+// Small line chart. series: [{pts:[[x,y]],color,label,dash}]
+export function chart(svg,{x:[x0,x1],y:[y0,y1],xl,yl,series}){
+  const W=svg.clientWidth||560,H=150,L=46,R=120,T=20,B=30,X=v=>L+(v-x0)/(x1-x0||1)*(W-L-R),Y=v=>H-B-(Math.min(v,y1)-y0)/(y1-y0||1)*(H-T-B),f=v=>+v.toPrecision(3);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const used=[];
+  const tag=s=>{const p=s.pts.at(-1);let y=Y(p[1])+4;used.sort((a,b)=>a-b);for(const u of used)if(Math.abs(u-y)<15)y=u+15;used.push(y);return `<text x="${W-R+8}" y="${y}" fill="${s.color}" font-weight="600">${s.label}</text>`};
+  svg.innerHTML=`<g fill="currentColor"><path d="M${L} ${T}V${H-B}H${W-R}" stroke="currentColor" fill="none" opacity=".5"/><text x="${L}" y="12">${yl}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${xl}</text><text x="${L-6}" y="${T+8}" text-anchor="end">${f(y1)}</text><text x="${L-6}" y="${H-B}" text-anchor="end">${f(y0)}</text><text x="${L}" y="${H-10}">${f(x0)}</text></g>`+
+    series.map(s=>`<path d="M${s.pts.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.color}" stroke-width="2.5" ${s.dash?'stroke-dasharray="5 5"':''}/>${s.dots?s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="${s.color}"/>`).join(''):''}`+tag(s)).join('')}
