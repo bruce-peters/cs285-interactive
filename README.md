@@ -5,7 +5,7 @@ Study site for Berkeley CS285 (Fall 2023 clips plus Spring 2026 updates). Static
 Live at https://bruce-peters.github.io/cs285-interactive/
 
 - Run it: `npm start`, then open http://localhost:8000
-- Test it: `npm test` (robot joints, demo math, quiz answer lengths, every Python exercise with right and wrong answers; needs Node 20+ and NumPy)
+- Test it: `npm test` checks every finished page (robot joints, equations, quizzes, demo claims, every Python exercise with right and wrong answers; needs Node 20+ and NumPy). `node tests/browser.mjs 2` opens a page in Chromium and runs everything on it.
 
 Notes, answers, code, video times and demo steps are saved in the browser. There is no account or server.
 
@@ -13,14 +13,9 @@ Notes, answers, code, video times and demo steps are saved in the browser. There
 
 The site is served from the `gh-pages` branch, which is a copy of `main`: `git push origin main:gh-pages`.
 
-## Add a lecture
+## Add or change a lecture
 
-1. Write `js/content/lectureN.js`, copying the shape of `lecture2.js`: one entry per clip (synopsis, equation, demo, practice, job, lab) and a `review` table.
-   - `demo` and the optional `demo2` are functions that import the demo, so one broken file cannot take down the page.
-   - `topics` are `[heading, html, seconds]`. Leave out the seconds if you do not know where the topic starts in the video.
-2. Put new 3D demos in `js/demos/`. A demo returns `controls`, `steps`, `update`, `frame` and `live`; see `compound.js`.
-3. Each lab has a `task`, `starter`, `solution`, `check` and three `hint`s, from a nudge to almost the answer. Add wrong answers it must reject to `tests/labs.mjs`.
-4. Add the lecture to `workbooks` in `js/lectures.js`. New terms go in `js/glossary.js`.
+See [docs/AUTHORING.md](docs/AUTHORING.md). Add `?try=5` to the address to see a page before it is listed in `js/lectures.js`.
 
 Spring 2026 recordings have embedding turned off by the owner, so they open on YouTube.
 

@@ -1,6 +1,6 @@
 // Runs Python off the main thread, so an infinite loop can be stopped by killing the worker.
 const V='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';importScripts(V+'pyodide.js');
-const say=(k,d)=>postMessage({k,d});
+const say=(k,d)=>postMessage({k,d}),got=new Set();
 // Printed lines go out in batches, and only the first 2,000 are kept, so a print loop cannot freeze the page.
 const MAX=2000;let buf=[],sent=0,last=0;const flush=()=>{if(buf.length)say('out',buf.join('\n'));buf=[];last=performance.now()};
 const print=s=>{if(++sent<=MAX)buf.push(s);else if(sent===MAX+1)buf.push(`(only the first ${MAX} lines are shown)`);if(buf.length&&performance.now()-last>60)flush()};
@@ -9,13 +9,15 @@ const ready=(async()=>{say('status','Downloading Python (first run only)…');co
 ready.then(()=>say('ready'),e=>say('fatal',String(e.message||e)));
 onmessage=async({data:{code,check}})=>{let py;try{py=await ready}catch{return}
   buf=[];sent=0;last=0;py.setStdout({batched:print});py.setStderr({batched:print});
-  try{if(/matplotlib/.test(code)){say('status','Loading matplotlib…');await py.loadPackage('matplotlib')}say('status','Running…');
+  try{for(const[,m]of(code+check).matchAll(/\b(lab\w+)\b/g))if(/^lab(g?\d+)$/.test(m)&&!got.has(m)){const r=await fetch(`../py/${m}.py`);if(r.ok){py.FS.writeFile(`/home/pyodide/${m}.py`,await r.text());got.add(m)}}
+  if(/matplotlib/.test(code)){say('status','Loading matplotlib…');await py.loadPackage('matplotlib')}say('status','Running…');
     py.globals.set('_code',code);py.globals.set('_check',check||'');
     const r=py.runPython(`
 import sys, json, traceback, os
 os.environ["MPLBACKEND"] = "AGG"
 def _go():
-    import lab
+    import importlib, lab
+    importlib.invalidate_caches()
     lab._draws.clear()
     ns, res = {"__name__": "__main__"}, {"ok": True, "pass": None, "err": "", "figs": []}
     def tidy(tag):

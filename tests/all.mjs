@@ -1,0 +1,4 @@
+// Every finished page, two at a time. Prints only problems and one line per page.
+import {spawn} from 'child_process';import {readdirSync} from 'fs';
+const L=readdirSync(new URL('../js/content/',import.meta.url)).map(f=>f.match(/^(lecture|guest)(\d+)\.js$/)).filter(Boolean).map(m=>(m[1]==='guest'?'g':'')+m[2]),q=[['robot.mjs'],...L.map(n=>['lecture.mjs',n])];let bad=0;
+await Promise.all([0,1,2].map(async()=>{while(q.length){const a=q.shift();await new Promise(ok=>{const p=spawn('node',[new URL(a[0],import.meta.url).pathname,...a.slice(1)]);let o='';p.stdout.on('data',x=>o+=x);p.stderr.on('data',x=>o+=x);p.on('close',c=>{bad+=c>0;const l=o.trimEnd().split('\n');console.log(c?`FAIL ${a.join(' ')}\n`+l.filter(x=>/FAIL|Error|problem/.test(x)).join('\n'):l.at(-1));ok()})})}}));process.exit(bad?1:0);

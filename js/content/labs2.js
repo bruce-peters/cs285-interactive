@@ -1,7 +1,8 @@
 // Python exercises for Lecture 2. Each has: task, starter, solution, hint, check.
 const r=String.raw;
 export const labs={
-clone:{title:'Clone an expert with plain regression',task:'Write `fit_bc`. Given expert states and actions, find the weights $W$ so that $a \\approx W^\\top \\text{features}(s)$, by least squares. Minimizing squared error is the same as maximizing $\\log \\pi_\\theta(a|s)$ for a Gaussian policy with fixed variance.',
+clone:{wrong:[[['np.linalg.lstsq(X, A','np.linalg.lstsq(X[:3], A[:3]']]],
+title:'Clone an expert with plain regression',task:'Write `fit_bc`. Given expert states and actions, find the weights $W$ so that $a \\approx W^\\top \\text{features}(s)$, by least squares. Minimizing squared error is the same as maximizing $\\log \\pi_\\theta(a|s)$ for a Gaussian policy with fixed variance.',
 hint:['This is ordinary linear regression. X is known, A is known, and you want the W that makes X @ W closest to A.','NumPy solves this in one call: np.linalg.lstsq. Pass rcond=None.','W = np.linalg.lstsq(X, A, rcond=None)[0]'],
 starter:r`import numpy as np
 import lab
@@ -65,7 +66,8 @@ assert run_once(1.0, 50, r) == 50, "With eps=1 every step is a mistake, so the c
 m = np.mean([run_once(0.02, 60, r) for _ in range(6000)]); want = sum(1 - 0.98 ** t for t in range(1, 61))
 assert abs(m - want) < 1.2, f"For eps=0.02 and T=60 the average should be about {want:.1f}, yours is {m:.1f}."
 `,after:'Read the ratio column. Independent errors would keep it at 1. Here it roughly doubles each time T doubles, which is the extra factor of T in O(εT²). Now set eps to 0.01 and the doubling fades, because a run cannot make more than T mistakes.'},
-bins:{title:'Give the policy more than one mode',task:'Demos go around the mug at −0.75 or +0.75. The mug covers −0.32 to 0.32. Write `sample_bins`: build a histogram of the demo actions, then sample from it.',
+bins:{wrong:[[['bins=n_bins, range','bins=24, range'],['rng.choice(n_bins,','rng.choice(24,']]],
+title:'Give the policy more than one mode',task:'Demos go around the mug at −0.75 or +0.75. The mug covers −0.32 to 0.32. Write `sample_bins`: build a histogram of the demo actions, then sample from it.',
 hint:['A histogram policy picks a bin with the chance the data gives it, then a random spot inside that bin.','np.histogram(actions, bins=n_bins, range=(-1.2, 1.2)) gives counts and edges. rng.choice(n_bins, size=n, p=...) picks bins.','p is counts / counts.sum(). A sample is edges[i] + (edges[1] - edges[0]) * rng.random(n).'],
 starter:r`import numpy as np
 rng = np.random.default_rng(0)
@@ -145,7 +147,8 @@ got = {(int(s[0] // 2), int(g[0] // 2)) for s, g, a in D}
 assert got == want, "Each goal must come after its state in the trajectory."
 assert all(np.allclose(a, 20) for _, _, a in D), "The action should be the one taken at the earlier state."
 `,after:'60 trajectories became about 76,000 examples and nobody labeled anything. The same relabeling trick comes back in the RL lectures as hindsight experience replay.'},
-dagger:{title:'Write DAgger',task:'Fill in the loop from the slide. You have `lab.fit(S, A)`, which trains a policy, `lab.rollout(policy, seed=i)`, which returns visited states, and `lab.expert(states)`, which returns the right actions.',
+dagger:{wrong:[[['lab.rollout(policy, seed=i)','lab.rollout(lab.expert, seed=i)']],[['        policy = lab.fit(S, A)\n    return','    policy = lab.fit(S, A)\n    return']],[['lab.rollout(policy, seed=i)','np.random.default_rng(i).uniform(-1.4, 1.4, (100, 2))']],[['lab.expert(visited)','np.array([policy(s) for s in visited])']]],
+title:'Write DAgger',task:'Fill in the loop from the slide. You have `lab.fit(S, A)`, which trains a policy, `lab.rollout(policy, seed=i)`, which returns visited states, and `lab.expert(states)`, which returns the right actions.',
 hint:['Which states does the new data come from, and who picks the actions for them?','Three helpers do the work: lab.rollout for the states, lab.expert for the labels, lab.fit to train. Stack arrays with np.vstack.','visited = lab.rollout(policy, seed=i). labels = lab.expert(visited). Then stack both onto S and A, and fit again.'],
 starter:r`import numpy as np
 import lab

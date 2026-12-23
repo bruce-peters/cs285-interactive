@@ -1,7 +1,7 @@
 // Checks the demo math in Node, with a stub for the 3D module.
 import {readFileSync} from 'fs';
-const src=f=>readFileSync(new URL('../js/demos/'+f,import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/export default/g,'').replace(/export /g,'').replace(/^\w+\.view=.*$/gm,'');
-const R=readFileSync(new URL('../js/stage.js',import.meta.url),'utf8').match(/export function rng[\s\S]*?return u\}/)[0].replace('export ','');
+const src=f=>readFileSync(new URL('../../js/demos/'+f,import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/export default/g,'').replace(/export /g,'').replace(/^\w+\.view=.*$/gm,'');
+const R=readFileSync(new URL('../../js/stage.js',import.meta.url),'utf8').match(/export function rng[\s\S]*?return u\}/)[0].replace('export ','');
 const load=(f,names,pre='')=>new Function(R+pre+src(f)+`;return{${names}}`)();
 const c=load('compound.js','simulate'),g=load('goals.js','wander,pairs,run'),d=load('dagger.js','roll,nn,demoSet,score,expert'),f=load('flow.js','sample','const MU=.75,SD=.13,MUG=.32,pdf=(x,m,s)=>Math.exp(-((x-m)**2)/(2*s*s))/(s*Math.sqrt(2*Math.PI));');
 let ok=true;const t=(n,v,b)=>{ok&&=b;console.log(b?'ok  ':'FAIL',n,v)};
@@ -30,10 +30,6 @@ const dag=(rec,nz)=>{let D=d.demoSet(rec);const h=[d.score(D,nz)];for(let r=0;r<
 {const m=dag(true,.06),q=dag(false,.06);t('clip 5: big pushes, DAgger beats messy demos',[m[0].toFixed(3),m[5].toFixed(3),q[5].toFixed(3)],m[5]<m[0]*.85&&q[5]<m[0]);t('clip 5: no push, cloning is perfect',d.score(d.demoSet(false),0).toFixed(3),d.score(d.demoSet(false),0)<.01)}
 {const j=load('joints.js','fit,draw,path,crash'),u=new Function(R+'return rng(9)')(),J=j.fit(.5,u).J,b=(h,J_=J)=>{let k=0;for(let i=0;i<3000;i++)k+=j.crash(j.path(j.draw(J_,h,u)))>=0;return k/3000},one=j.fit(0,u).J;
 t('clip 3: independent picks hit half the time',b('indep').toFixed(2),Math.abs(b('indep')-.5)<.06);t('clip 3: one after the other does not',b('chain').toFixed(2),b('chain')<.03);t('clip 3: one consistent route, independent is fine',b('indep',one).toFixed(2),b('indep',one)<.03)}
-{const{rates}=await import('../js/demos/chunksim.js'),rn=new Function(R+'return rng')(),q=K=>{const r=rates(K,rn,3000);return[r.hit,r.miss,r.hit+r.miss]},a=q(1),m=q(22),z=q(50);
+{const{rates}=await import('../../js/demos/chunksim.js'),rn=new Function(R+'return rng')(),q=K=>{const r=rates(K,rn,3000);return[r.hit,r.miss,r.hit+r.miss]},a=q(1),m=q(22),z=q(50);
 t('2026: short chunks hit the mug, long ones miss the box',[a,m,z].map(v=>v.map(x=>x.toFixed(2)).join('/')).join('  '),a[0]>.3&&a[1]<.02&&z[1]>.15&&z[0]<.05&&m[2]<a[2]/2&&m[2]<z[2]*.7)}
-// ---- quizzes: answer length must not give the answer away ----
-{const txt=readFileSync(new URL('../js/content/lecture2.js',import.meta.url),'utf8').replace(/^import \{labs\}.*$/m,'const labs={};').replace('export default','return ');const L=new Function(txt)(),k=[0,0,0];
-for(const p of Object.values(L).filter(p=>p.practice))for(const q of[...p.practice,...p.job])if(q.o){if(q.o.filter(o=>o[1]).length!==1)throw Error('needs one right answer: '+q.q);const n=q.o.find(o=>o[1])[0].length;k[q.o.filter(o=>o[0].length<n).length]++}
-const N=k[0]+k[1]+k[2];t('right answer is shortest/middle/longest',k.join('/'),Math.max(k[0],k[2])<=N*.5)}
 process.exit(ok?0:1)

@@ -1,8 +1,8 @@
 // Words that get a tap-to-define the first time they show up in a section. [pattern, plain definition]
 export const terms=[
-[/\bDAgger\b/,'Run the robot, have the expert label the states it reached, add those to the data, retrain. Clip 5 covers it.'],
+[/\bDAgger\b/,'Run the robot, have the expert label the states it reached, add those to the data, retrain. Lecture 2, clip 5 covers it.'],
 [/\b(action chunk(s|ing)?|chunk actions|chunks?)\b/i,'Several future actions predicted in one go, such as the next 1 second of motion.'],
-[/\bflow (matching|policy|or diffusion policy)\b/i,'A model that starts from random noise and follows a learned velocity until it becomes an action. See the 2026 extra.'],
+[/\bflow (matching|policy|or diffusion policy)\b/i,'A model that starts from random noise and follows a learned velocity until it becomes an action. See the 2026 extra in Lecture 2.'],
 [/\bdiffusion( or flow)?( policy)?\b/i,'A model that starts from random noise and cleans it up over several steps until it is an action. It can produce more than one kind of answer.'],
 [/\bmixture of Gaussians\b/i,'Several bell curves with a weight each, so the output can have several peaks.'],
 [/\blatent variables?\b/i,'An extra random input that the model learns to use as a switch between ways of doing the task.'],
@@ -16,7 +16,8 @@ export const terms=[
 [/\bcausal confusion\b/i,'The model learns from a clue that goes along with the action but does not cause it.'],
 [/\bMSE\b/,'Mean squared error: the average of (prediction − target)². The best single answer under MSE is the average of the targets.'],
 [/\bcloning\b/i,'Behavioral cloning: supervised learning from what the expert saw to what the expert did.']];
-export function define(root){const left=new Set(terms),w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('button,a,code,summary,.katex,h1,h2,h3,.term')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+// extra: more [pattern, definition] pairs for one lecture. They win over the shared ones.
+export function define(root,extra=[]){const left=new Set([...(Array.isArray(extra)?extra:[]),...terms]),w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('button,a,code,summary,.katex,h1,h2,h3,.term')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),nodes=[];while(w.nextNode())nodes.push(w.currentNode);
   for(let n of nodes)for(const t of[...left]){const m=n.data.match(t[0]);if(!m)continue;left.delete(t);const rest=n.splitText(m.index);rest.data=rest.data.slice(m[0].length);const b=document.createElement('button');b.type='button';b.className='term';b.textContent=m[0];b.setAttribute('aria-expanded','false');
     const d=document.createElement('span');d.className='def';d.hidden=true;d.textContent=' '+t[1]+' ';b.onclick=()=>{d.hidden=!d.hidden;b.setAttribute('aria-expanded',!d.hidden)};n.after(b,d);n=rest}}
 export const symbols=[
