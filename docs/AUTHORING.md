@@ -29,7 +29,7 @@ export default {
 ```
 
 - **quick**: 2 or 3 sentences. The one thing to remember.
-- **topics**: follow the clip in order and cover every slide in it. 5 to 8 topics, each 1 to 4 short paragraphs or a list. For a derivation, give numbered steps and say what each step uses. Do not skip a step the lecture skips. Leave out `seconds`: only add a time you have checked against the video.
+- **topics**: follow the clip in order and cover every slide in it. 5 to 8 topics, each 1 to 4 short paragraphs or a list. For a derivation, give numbered steps and say what each step uses. If the lecture skips a step, fill it in. Leave out `seconds`: only add a time you have checked against the video.
 - **decode**: the clip's key equation, every symbol in plain words.
 - **practice**: 4 or 5 questions that need thinking, with at least one number to work out: `{q, num, tol, why}`. Choices: `{q, o:[[text, 1 or 0, why], x3]}`. Every wrong option is a mistake someone would really make, and its `why` says what is wrong with it.
 - **job**: 3 or 4 situations on a real robot arm: "in this case, what would you pick?" Give numbers (hours of data, Hz, budget, cycle time). The right answer says why and when it would change. Sometimes the right answer is not to use RL.
