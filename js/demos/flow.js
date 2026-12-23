@@ -18,7 +18,7 @@ export default function flow(st){
       {text:'Training is simple. Pick a noise value, pick a demo action, draw a straight line. The network learns the slope of that line, $a_{1}-a_{0}$, at a random point $\\tau$ along it.',set:{show:'train',field:false}},
       {text:'Those lines cross, so at each spot the network can only learn the <i>average</i> slope. Those averages are the velocity field. Follow it and samples split cleanly into two groups.',set:{show:'run',n:20,field:true}},
       {text:'Now take a single step. Every sample lands at 0, right on the mug, because the first step points at the average action. One-step flow matching here is MSE again.',set:{show:'run',n:1,field:true}},
-      {text:'Raise n and watch the crash rate fall. That is the trade on a real arm: more steps give better actions but cost more compute every control cycle.',set:{show:'run',n:4,field:false}}],
+      {text:'Raise n and watch the crash rate fall. More steps give better actions but make each plan slower. Here 4 steps still crash about 9% of the time and 10 steps about 1%. Going to 50 barely helps. Real systems often use 10 to 16.',set:{show:'run',n:4,field:false}}],
     update(p){const u=rng(21),n=+p.n;pairsOn=p.show==='train';lines.wipe();hist.wipe();field.wipe();P=[];
       for(let i=0;i<30;i++){const x=Math.max(-2.1,Math.min(2.1,u.normal()));if(pairsOn){const a=(u()<.5?-MU:MU)+SD*u.normal();P.push([x,a])}else P.push(sample(x,n))}
       for(const q of P)st.line(q.map((z,i)=>[X(i/(q.length-1)),.04,z*Z]),{color:pairsOn?C.ink:C.red,width:pairsOn?1.6:2.6,opacity:pairsOn?.6:1,parent:lines});

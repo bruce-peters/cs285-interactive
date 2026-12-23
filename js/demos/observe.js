@@ -23,7 +23,7 @@ export default function observe(st){
       {text:'Turn on memory: slide the cube in from the left and behind the box. The policy now uses $o_1,\\dots,o_t$ and reaches for the last place it saw. Clip 3 comes back to this.',set:{x:-.4,block:true,mem:true}}],
     update(p){cube.position.x=+p.x;box.visible=p.block;box.updateMatrixWorld();seen=visible();if(seen)last=+p.x;target=seen?+p.x:p.mem&&last!=null?last:0;ls.pos.x=+p.x},
     // go down once above the guess: around the cube, onto the table, or onto the cube's top if the guess is slightly off
-    frame(dt){cur+=(target-cur)*Math.min(1,dt*5);const off=Math.abs(cur-cube.position.x),there=Math.abs(target-cur)<.02,low=there?(off<.04||off>.5?.1:.28):.5;h+=(low-h)*Math.min(1,dt*4);const on=off<.04&&h<.12;grip+=((on?.0245:.04)-grip)*Math.min(1,dt*6);
+    frame(dt){cur+=Math.sign(target-cur)*Math.min(Math.abs(target-cur),dt*1.6);const off=Math.abs(cur-cube.position.x),there=Math.abs(target-cur)<.02,low=there?(off<.04||off>.5?.1:.28):.5;h+=Math.sign(low-h)*Math.min(Math.abs(low-h),dt*1.2);const on=off<.04&&h<.12;grip+=((on?.0245:.04)-grip)*Math.min(1,dt*6);
       arm.tip(cur,h,.35,{grip});la.pos.x=cur},
     live:p=>({big:[[(+p.x).toFixed(2),'state (cube x)'],[seen?'cube visible':'cube hidden','observation'],[target.toFixed(2),'action (reach to x)'],[Math.abs(target-p.x).toFixed(2),'reach error',Math.abs(target-p.x)>.1]],
       tex:seen?String.raw`o_t\ \text{contains the cube}\;\Rightarrow\;a_t=${(+p.x).toFixed(2)}`:p.mem?String.raw`\pi_\theta(a_t\mid o_1,\dots,o_t)\;\Rightarrow\;a_t=${target.toFixed(2)}\ \text{(last seen)}`:String.raw`\pi_\theta(a_t\mid o_t)\ \text{gives}\ a_t=0.00\ \text{for every hidden position}`})}}

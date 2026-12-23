@@ -28,7 +28,7 @@ export default function compound(st){
     steps:[
       {text:'Each line is one run of a cloned policy. It follows the expert along the valley floor (black) until its first mistake, then it is somewhere the data never showed it (red).',set:{eps:.01,T:100,r:0}},
       {text:'In ordinary supervised learning, 1% error over 100 predictions costs about 1 mistake: $\\epsilon T$. Compare that with the measured number below. One early slip ruins every step after it.',set:{eps:.01,T:100,r:0}},
-      {text:'Double the task length. The $\\epsilon T$ line doubles, but the measured mistakes grow by much more than 2×. That is the $O(\\epsilon T^2)$ behavior from the lecture.',set:{eps:.01,T:200,r:0}},
+      {text:'Double the task length. The $\\epsilon T$ line doubles, but the measured mistakes grow about 3×. That is the $O(\\epsilon T^2)$ behavior from the lecture. It is not quite 4× because a run cannot make more than T mistakes.',set:{eps:.01,T:200,r:0}},
       {text:'Now let the robot recover from slips 20% of the time. The curve drops back towards a straight line. The $\\epsilon T^2$ bound is a worst case, and it assumes you never recover.',set:{eps:.01,T:200,r:.2}},
       {text:'Your turn: set recovery to 0 and find an $\\epsilon$ small enough that a 300-step task averages under 30 mistakes. Read it as accuracy: you need about 99.95% per step just to get 9 steps out of 10 right.',set:{eps:.01,T:300,r:0}}],
     update:build,

@@ -19,6 +19,13 @@ export class Arm{
   // Put a glue syringe in the gripper. tip() then places the needle instead of the fingertips.
   holdGlue(){const g=new THREE.Group(),add=(r1,r2,h,z,c,o={})=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,24),new THREE.MeshStandardMaterial({color:c,roughness:.35,...o}));m.rotation.x=Math.PI/2;m.position.z=z;m.castShadow=true;g.add(m)};
     this.tool=.055;this.grip=.0125;add(.0125,.0125,.085,TIP-.012,0xe9e6da);add(.0129,.0129,.022,TIP-.008,0xf2a900);add(.004,.0125,.014,TIP+.0375,0xe9e6da);add(.0014,.0022,.0105,TIP+.0498,0x9aa0a4,{metalness:.8});this.hand.add(g)}
+  // Drive along pts ([x,y,z] each) at a real, safe speed: 0.3 m/s on the path; lift, 0.5 m/s back, lower between runs.
+  // next() may return the path to drive after this one; without it the same path repeats.
+  play(pts,{next=null,pause=.9,once=false}={}){const c=this.pos,s=pts[0],up=Math.max(c.y,s[1])+.45,near=Math.hypot(c.x-s[0],c.z-s[2])<.03;
+    this.job={next,pause,once,pts,way:[...(near?[]:[[c.x,up,c.z,2.7],[s[0],up,s[2],2.7]]),[...s,1.6],...pts.slice(1).map(p=>[...p,1.6])],i:0,wait:0};this.lead=this.job.way.length-pts.length}
+  drive(dt){const j=this.job;if(!j)return;let{x,y,z}=this.pos,left=dt;
+    while(left>0&&j.i<j.way.length){const w=j.way[j.i],d=Math.hypot(w[0]-x,w[1]-y,w[2]-z),t=d/w[3];if(t<=left){[x,y,z]=w;left-=t;j.i++}else{const k=left/t;x+=(w[0]-x)*k;y+=(w[1]-y)*k;z+=(w[2]-z)*k;left=0}}
+    this.tip(x,y,z);if(j.i>=j.way.length){j.done=true;j.wait+=dt;if(j.wait>j.pause&&!j.once)this.play(j.next?j.next():j.pts,j)}}
   // Move the gripper so its tip is at scene position (x,y,z), pointing straight down. grip: half the finger opening in metres, 0 to 0.04.
   tip(x,y,z,{yaw=this.yaw,grip=this.grip}={}){this.pos.set(x,y,z);this.yaw=yaw;this.grip=grip;const s=reachable(x,y+this.tool*UNITS,z,yaw);this.q=s.q;this.ok=s.ok;
     this.joints.forEach((j,i)=>j.quaternion.copy(this.rest[i]).multiply(Q.setFromAxisAngle(Z,s.q[i])));this.fingers.forEach(f=>f.position.y=0);this.fingers[0].position.y=grip;this.fingers[1].position.y=-grip}

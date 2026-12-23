@@ -26,11 +26,11 @@ solution:[['W = np.zeros((3, 2))','W = np.linalg.lstsq(X, A, rcond=None)[0]']],
 check:r`
 import numpy as np
 r = np.random.default_rng(0); S_ = r.normal(size=(200, 2)); W_ = r.normal(size=(3, 2))
-A_ = np.hstack([S_, np.ones((200, 1))]) @ W_
+X_ = np.hstack([S_, np.ones((200, 1))]); A_ = X_ @ W_ + 0.3 * r.normal(size=(200, 2)); best = np.linalg.lstsq(X_, A_, rcond=None)[0]
 got = np.asarray(fit_bc(S_, A_))
 assert got.shape == (3, 2), f"W should have shape (3, 2), yours is {got.shape}."
-assert np.allclose(got, W_, atol=1e-6), "W does not match the least squares answer yet."
-`,after:'Look at the 3D view. A straight-line model cannot match a curved path, so every step is a little off. One step looks harmless. A whole run adds them up and leaves the path. That is clip 2.'},
+assert np.allclose(got, best, atol=1e-4), "W does not match the least squares answer yet. Did you use all the rows?"
+`,after:'Look at the 3D view. A straight-line model cannot match a curved path: each step is off by about half a step length, even on the expert\'s own states. That is underfitting, and a stronger model fixes it. Clip 2 is about a different problem: a policy that is accurate on the expert\'s states and still fails, because its mistakes take it to states it never saw.'},
 mistakes:{title:'Simulate the tightrope',task:'Write `run_once`: one rollout of length `T`. Each step on the rope has chance `eps` of a mistake. After the first mistake, every step (including that one) costs 1. Return the total cost.',
 hint:'Keep a boolean `fallen`. Each step: if not fallen and rng.random() < eps, set it to True. If fallen, add 1.',
 starter:r`import numpy as np
@@ -45,10 +45,10 @@ def run_once(eps, T, rng):
     return cost
 
 rng = np.random.default_rng(0)
-eps = 0.01
+eps = 0.001
 for T in [50, 100, 200, 400]:
-    avg = np.mean([run_once(eps, T, rng) for _ in range(2000)])
-    print(f"T={T:3d}   if independent: {eps*T:4.1f}   measured: {avg:6.1f}   ratio: {avg/(eps*T):5.1f}")
+    avg = np.mean([run_once(eps, T, rng) for _ in range(4000)])
+    print(f"T={T:3d}   if independent: {eps*T:5.2f}   measured: {avg:6.1f}   ratio: {avg/(eps*T):5.1f}")
 `,
 solution:[['        pass','        if not fallen and rng.random() < eps:\n            fallen = True\n        if fallen:\n            cost += 1']],
 check:r`
@@ -58,7 +58,7 @@ assert run_once(0.0, 50, r) == 0, "With eps=0 the cost should be 0."
 assert run_once(1.0, 50, r) == 50, "With eps=1 every step is a mistake, so the cost should be 50."
 m = np.mean([run_once(0.02, 60, r) for _ in range(6000)]); want = sum(1 - 0.98 ** t for t in range(1, 61))
 assert abs(m - want) < 1.2, f"For eps=0.02 and T=60 the average should be about {want:.1f}, yours is {m:.1f}."
-`,after:'Read the ratio column. If errors were independent it would stay at 1. It grows with T, which is the extra factor of T in O(εT²).'},
+`,after:'Read the ratio column. Independent errors would keep it at 1. Here it roughly doubles each time T doubles, which is the extra factor of T in O(εT²). Now set eps to 0.01 and the doubling fades, because a run cannot make more than T mistakes.'},
 bins:{title:'Give the policy more than one mode',task:'Demos go around the mug at −0.75 or +0.75. The mug covers −0.32 to 0.32. Write `sample_bins`: build a histogram of the demo actions, then sample from it.',
 hint:'counts, edges = np.histogram(actions, bins=n_bins, range=(-1.2, 1.2)). Pick bins with rng.choice(n_bins, size=n, p=counts/counts.sum()), then add a uniform offset inside the bin.',
 starter:r`import numpy as np
@@ -88,6 +88,8 @@ r = np.random.default_rng(2); x = np.asarray(sample_bins(actions, 24, 4000, r))
 assert x.shape == (4000,), f"Return n samples in a flat array. Yours has shape {x.shape}."
 assert np.mean(np.abs(x) < 0.32) < 0.05, "Too many samples hit the mug."
 assert (x > 0.4).mean() > 0.35 and (x < -0.4).mean() > 0.35, "Both routes should show up about half the time."
+h2 = np.mean(np.abs(np.asarray(sample_bins(actions, 2, 4000, r))) < 0.32)
+assert 0.2 < h2 < 0.35, f"With only 2 bins, about 27% of samples should still hit the mug. Yours: {h2:.0%}. Does your histogram use n_bins?"
 assert len(np.unique(x.round(3))) > 100, "Samples should spread out inside each bin, not sit on the bin edge."
 `,after:'With 2 or 5 bins, some bins overlap the mug, so samples still hit it. With enough bins both routes come out cleanly. Now picture doing this for 7 joints at once, and you see why the lecture predicts one dimension at a time.'},
 relabel:{title:'Turn play data into goal-reaching data',task:'Write `relabel`. For one trajectory, return every tuple (state, goal, action) where the goal is a state that came later in the same trajectory.',
@@ -167,13 +169,22 @@ lab.show(lab.rollout(policy, seed=5), "red")   # your DAgger policy
 solution:[['        pass\n','        visited = lab.rollout(policy, seed=i)\n        labels = lab.expert(visited)\n        S = np.vstack([S, visited])\n        A = np.vstack([A, labels])\n        policy = lab.fit(S, A)\n']],
 check:r`
 import numpy as np, lab
-S_, A_ = lab.demos(); n0 = len(S_); keep = S_.copy()
-p, S1, A1 = dagger(S_, A_, 5)
+S_, A_ = lab.demos(); n0 = len(S_); keep = S_.copy(); probe = np.array([[-1.0, 0.2], [0.0, 0.6], [0.5, -0.4], [1.2, -0.2]])
+runs = []; real = lab.rollout
+def spy(policy, *a, **k):
+    out = real(policy, *a, **k); runs.append((np.array([policy(s) for s in probe]), out)); return out
+lab.rollout = spy
+try: p, S1, A1 = dagger(S_, A_, 5)
+finally: lab.rollout = real
 assert len(S1) > n0, "The dataset did not grow. Step 4 should add the new states and labels."
 assert len(S1) == len(A1), "S and A need the same number of rows."
 assert np.allclose(S1[:n0], keep), "Keep the old data. DAgger aggregates, it does not replace."
 assert np.allclose(A1[n0:], lab.expert(S1[n0:]), atol=1e-6), "New labels must come from the expert, not from the policy."
-assert lab.distance(S1[n0:]).max() > 0.08, "The new states should come from running the learned policy."
+assert runs, "Step 2 should call lab.rollout(policy, seed=i) to get the visited states."
+assert not any(np.allclose(q, lab.expert(probe)) for q, _ in runs), "Step 2 runs your learned policy. You ran the expert, so you only got states the expert visits."
+seen = np.vstack([o for _, o in runs])
+assert all(np.abs(seen - s).sum(1).min() < 1e-9 for s in S1[n0:]), "The new states should be the ones your policy visited."
+assert not np.allclose(runs[0][0], runs[-1][0]), "Every round ran the same policy. Retrain inside the loop, so the next round visits new states."
 assert lab.score(p) < 0.6 * lab.score(lab.fit(*lab.demos())), "The final policy is not much better than cloning. Did you retrain after adding data?"
 `,after:'Try this next: change `lab.expert(visited)` to `policy(s)` for each visited state. The data still grows, but nothing improves. The expert label is what matters, not the volume.'},
 flow:{title:'Sample from a flow matching policy',task:'The training half is done: `fit_velocity` learns $v(x,\\tau)$ from straight lines between noise and demo actions. Write `sample`: start at noise, then take `n_steps` Euler steps from $\\tau=0$ to $1$.',

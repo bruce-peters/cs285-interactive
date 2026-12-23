@@ -5,15 +5,15 @@ const boot=()=>{up=false;worker=new Worker('js/py-worker.js');worker.onerror=e=>
 export function mountLab(el,{starter,check,key,solution,hint,after}){
   let saved=null;try{saved=localStorage.getItem(key)}catch{}
   el.className='lab';el.innerHTML=`<div class="ed"></div><div class="bar"><button class="btn go run">Run</button><button class="btn stop" disabled>Stop</button>${hint?'<button class="btn hint">Hint</button>':''}${solution?'<button class="btn sol">Show solution</button>':''}<button class="btn reset">Reset code</button><span class="st" role="status"></span></div><pre class="out" hidden></pre><div class="pics"></div><div class="stage" hidden></div>`;
-  const $=s=>el.querySelector(s),out=$('.out'),st=$('.st');let view=null,lines,arm,path=[],t=0,mine=null;
+  const $=s=>el.querySelector(s),out=$('.out'),st=$('.st');let view=null,lines,arm,mine=null;
   const cm=CodeMirror($('.ed'),{value:saved??starter,mode:'python',lineNumbers:true,indentUnit:4,viewportMargin:Infinity,
     extraKeys:{Tab:c=>c.somethingSelected()?c.indentSelection('add'):c.replaceSelection('    '),'Shift-Tab':c=>c.indentSelection('subtract'),'Ctrl-Enter':()=>run(),'Cmd-Enter':()=>run(),Esc:c=>c.getInputField().blur()}});
   cm.getInputField().setAttribute('aria-label','Python code. Press Escape to leave the editor.');
   cm.on('change',()=>{try{cm.getValue()===starter?localStorage.removeItem(key):localStorage.setItem(key,cm.getValue())}catch{}});
   const add=(s,c)=>{out.hidden=false;const n=document.createElement('span');if(c)n.className=c;n.textContent=s+'\n';out.append(n);out.scrollTop=1e9};
   const idle=m=>{busy=false;$('.run').disabled=false;$('.stop').disabled=true;st.textContent=m||''};
-  function draw(ds){const s=$('.stage');s.hidden=false;if(!view){try{view=new Stage(s,{eye:[2.4,5.8,6.4],look:[0,.8,-.6]})}catch{s.hidden=true;return}view.table();arm=new Arm(view);arm.holdGlue();lines=view.group();view.frame=dt=>{if(path.length<2)return;t=(t+dt*26)%(path.length+18);const q=path[Math.min(path.length-1,Math.floor(t))],c=arm.pos;arm.tip(c.x+(q[0]-c.x)*.4,.03,c.z+(q[1]-c.z)*.4)}}
-    lines.wipe();const col={red:C.red,black:C.ink,yellow:C.yellow,grey:C.grey};ds.forEach((d,i)=>view.line(d.p.map(p=>[p[0],.02+i*.012,p[1]]),{color:col[d.c]??C.red,width:4,parent:lines}));path=(ds.filter(d=>d.c==='red').at(-1)??ds.at(-1)).p;t=0}
+  function draw(ds){const s=$('.stage');s.hidden=false;if(!view){try{view=new Stage(s,{eye:[2.4,5.8,6.4],look:[0,.8,-.6]})}catch{s.hidden=true;return}view.table();arm=new Arm(view);arm.holdGlue();lines=view.group();view.frame=dt=>arm.drive(dt)}
+    lines.wipe();const col={red:C.red,black:C.ink,yellow:C.yellow,grey:C.grey};ds.forEach((d,i)=>view.line(d.p.map(p=>[p[0],.02+i*.012,p[1]]),{color:col[d.c]??C.red,width:4,parent:lines}));arm.play((ds.filter(d=>d.c==='red').at(-1)??ds.at(-1)).p.map(p=>[p[0],.03,p[1]]))}
   function run(){if(busy)return;busy=true;out.textContent='';out.hidden=false;$('.pics').textContent='';$('.run').disabled=true;$('.stop').disabled=false;if(!worker)boot();st.textContent=up?'Running…':'Starting Python. The first run downloads it and can take a while…';
     handler=mine=({k,d})=>{if(k==='out')add(d);else if(k==='status')st.textContent=d;else if(k==='fatal'){add('Python could not start: '+d+'\nCheck your connection, then press Run again.','e');worker?.terminate();worker=null;idle()}
       else if(k==='done'){d.figs.forEach(b=>{const i=new Image();i.alt='Plot from your code';i.src='data:image/png;base64,'+b;$('.pics').append(i)});if(d.draws.length)draw(d.draws);
