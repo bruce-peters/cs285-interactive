@@ -3,8 +3,8 @@ import {THREE,C,chart} from '../stage.js';import {tiles,ramp} from '../kit.js';i
 const Q=.52,N=40;
 export default function chain(st,ui){
   const fl=st.mesh(new THREE.BoxGeometry(5.2,.06,3),C.table,[.1,-.03,.05]);fl.castShadow=false;
-  const T=tiles(st,{nx:4,nz:4,size:Q}),a=tiles(st,{nx:1,nz:4,size:Q}),b=tiles(st,{nx:1,nz:4,size:Q});T.group.position.x=-.62;a.group.position.x=1.05;b.group.position.x=2.12;
-  const z=i=>(i-1.5)*Q;S.PAIRS.forEach((n,i)=>st.label(n,[-2.18,.02,z(i)]));st.label('T: from (column) to (row)',[-.62,.02,-1.3]);const lm=st.label('',[1.05,.02,1.36]),ln=st.label('',[2.12,.02,1.36]);st.label('×',[.62,.1,0]);st.label('=',[1.6,.1,0]);
+  const T=tiles(st,{nx:4,nz:4,size:Q}),a=tiles(st,{nx:1,nz:4,size:Q}),b=tiles(st,{nx:1,nz:4,size:Q});T.group.position.x=-.5;a.group.position.x=1.02;b.group.position.x=1.98;
+  const z=i=>(i-1.5)*Q;S.PAIRS.forEach((n,i)=>{st.label(`${i+1}. ${n}`,[-2.1,.02,z(i)]);st.label(`${i+1}`,[-.5+z(i),.02,-1.36])});st.label('T: from (column) to (row)',[-.5,.02,-1.82]);const lm=st.label('',[.98,.02,1.36]),ln=st.label('',[2.06,.02,1.36]);st.label('×',[.65,.1,0]);st.label('=',[1.5,.1,0]);
   let mu=[],Tm=[],bar=[],avg=[],rew=[],cur=[[],[]],tgt=[[],[]];const pc=v=>Math.round(v*100)+'%',h=v=>.04+.8*v;
   return{
     controls:[{id:'w',type:'choice',label:'World',value:'real',options:[['real','Packing robot'],['flip','A world that flips every step']]},{id:'f',label:'π(fast | ok)',min:0,max:1,step:.05,value:.5,fmt:v=>(+v).toFixed(2)},{id:'g',label:'π(push on | jam)',min:0,max:1,step:.05,value:.5,fmt:v=>(+v).toFixed(2)},{id:'t',label:'Step t',min:1,max:N-1,step:1,value:1},{id:'j',type:'toggle',label:'Start jammed',value:false}],

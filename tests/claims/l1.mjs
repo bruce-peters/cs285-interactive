@@ -5,7 +5,7 @@ const A=await import('../../js/demos/l1-attempts.sim.js'),C=await import('../../
 let ok=true;const t=(n,v,b)=>{ok&&=b;console.log(b?'ok  ':'FAIL',n,v)};
 // clip 1
 const pick=(n,e,c)=>{const s=A.attempts(n,e,c,rng(13)),b=A.best(s.S,s.N,rng(4));return{v:A.truth(A.X(b),c),k:s.S[b],n:s.N[b]}};
-t('clip 1: people\'s spot is bad',A.truth(A.LABEL,.5).toFixed(2),A.truth(A.LABEL,.5)<.3);
+{const a=A.mean(A.labels(14,rng(2)));t('clip 1: the average label is near the middle, and a bad spot',[a.toFixed(2),A.truth(a,.5).toFixed(2)],Math.abs(a-A.LABEL)<.1&&A.truth(a,.5)<.3)}
 {const a=pick(8,.2,.5),b=pick(150,.2,.5),c=pick(150,0,.5),d=pick(5,.05,-.6);t('clip 1: 8 attempts: trusts a bad spot, 1 of 1',[a.k,a.n,a.v.toFixed(2)],a.k===1&&a.n===1&&a.v<.4);t('clip 1: 150 attempts: near the best',b.v.toFixed(2),b.v>.9);t('clip 1: no random tries: stuck on a mediocre spot',c.v.toFixed(2),c.v>.35&&c.v<.65);t('clip 1: challenge not solved at the start',d.v.toFixed(2),d.v<.85);
  let best=null;for(const e of[.1,.2,.3,.4,.5])for(let n=1;n<=200;n++)if(pick(n,e,-.6).v>.85&&(!best||n<best[1]))best=[e,n];t('clip 1: challenge has a solution',best,!!best)}
 {const y=A.curve(0,.5,200,120,rng(3)),z=A.curve(.2,.5,200,120,rng(3));t('clip 1: average curves, no random tries stays behind',[y[200].toFixed(2),z[200].toFixed(2)],y[200]<.8&&z[200]>.88)}
@@ -16,7 +16,7 @@ const cr=(n,T,l)=>{const q=C.credit(C.runs(200,T,2,l,rng(79)),T,n);return[C.top(
  const big=C.credit(C.runs(40000,8,2,.3,rng(1)),8);t('clip 2: true credit is 1 - luck, and 0 elsewhere',big.map(v=>v.toFixed(2)).join(' '),Math.abs(big[2]-.7)<.03&&big.every((v,i)=>i===2||Math.abs(v)<.03))}
 // clip 3
 for(const b of[4,10,19]){const D=S.data(true,b,rng(2)),N=S.table(D);t(`clip 3: ${b} of 20: copy reaches the goal b/20 of the time`,S.copyChance(N).toFixed(3),Math.abs(S.copyChance(N)-b/20)<1e-9);t('clip 3: no recorded run links start and goal',D.filter(d=>d[0]===S.START&&d.at(-1)===S.GOAL).length,!D.some(d=>d[0]===S.START&&d.at(-1)===S.GOAL))}
-{const N=S.table(S.data(true,4,rng(2))),good=k=>S.bestRun(N,S.sweep(N,k)).at(-1)===S.GOAL,ks=[...Array(13).keys()].filter(good);t('clip 3: smallest number of sweeps that works',ks[0],ks[0]>4&&ks[0]<=8&&ks.length===13-ks[0]);const V=S.sweep(N,12);t('clip 3: value of the start is 0.9^7, 8 moves',[V[S.START].toFixed(3),S.bestRun(N,V).length-1],Math.abs(V[S.START]-.9**7)<1e-9&&S.bestRun(N,V).length===9);
+{const N=S.table(S.data(true,4,rng(2))),good=k=>S.bestRun(N,S.sweep(N,k)).at(-1)===S.GOAL,ks=[...Array(13).keys()].filter(good);t('clip 3: smallest number of sweeps that works',ks[0],ks[0]>4&&ks[0]<=8&&ks.length===13-ks[0]);t('clip 3: at the smallest k the route works while the start still has value 0',ks[0],ks[0]===7&&!S.sweep(N,7)[S.START]&&S.sweep(N,8)[S.START]>0);const V=S.sweep(N,12);t('clip 3: value of the start is 0.9^7, 8 moves',[V[S.START].toFixed(3),S.bestRun(N,V).length-1],Math.abs(V[S.START]-.9**7)<1e-9&&S.bestRun(N,V).length===9);
  const M=S.table(S.data(false,4,rng(2)));t('clip 3: no crossing, no route',S.bestRun(M,S.sweep(M,40)).at(-1),S.bestRun(M,S.sweep(M,40)).at(-1)!==S.GOAL&&S.copyChance(M)===0)}
 // 2026 page
 const cm=18.5,one=(n,m,g=[.6,1])=>{const D=P.collect(n,rng(3)),f=P.fit(D),s=m?P.search(f,g,m,rng(8)):{v:P.copy(D,g)};return[cm*P.dist(P.land(s.v),g),cm*(s.hope??0),cm*Math.min(...D.map(d=>P.dist(d.q,g)))]},avg=(n,m)=>cm*P.miss(n,m,rng(9),8);

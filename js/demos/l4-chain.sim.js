@@ -1,5 +1,5 @@
 // A robot cell as a Markov chain over (state, action) pairs. States: ok, jammed. Actions: fast, careful.
-export const PAIRS=['ok, fast','ok, careful','jam, push on','jam, clear it'],R=[2,1,0,0];
+export const PAIRS=['ok, fast','ok, careful','jam, push','jam, clear'],R=[2,1,0,0];
 // chance that the next state is ok, for each pair
 export const OKP={real:[.7,.95,.2,.8],flip:[0,0,1,1]};
 // T[i][j] = p(next pair i | pair j) = p(s'|s,a) pi(a'|s'). f: chance of "fast" when ok, g: chance of "push on" when jammed

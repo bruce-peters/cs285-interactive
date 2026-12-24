@@ -1,7 +1,7 @@
 // Python exercises for Lecture 4. Each has: task, starter, solution, hint, check.
 const r=String.raw;
 export const labs={
-tau:{title:'The chance of a run, and the goal',task:'Fill in two functions for the mug task. `prob` multiplies the chances of one run: $p(s_1)\\prod_t \\pi(a_t\\mid s_t)\\,p(s_{t+1}\\mid s_t,a_t)$. `expected_return` never looks at whole runs. It keeps the chance of each state, adds the expected reward of the step, and moves the chances one step on. Both must give the same $J$.',
+tau:{title:'The chance of a run, and the goal',task:'Fill in two functions for the mug task. `prob` multiplies the chances of one run: $p(s_1)\\prod_t \\pi(a_t\\mid s_t)\\,p(s_{t+1}\\mid s_t,a_t)$. After the last action the run is over, so leave out the last $p$. `expected_return` never looks at whole runs. It keeps the chance of each state, adds the expected reward of the step, and moves the chances one step on. Both must give the same $J$.',
 hint:['prob: start with p1 of the first state. Multiply by pi[s, a] at every step, and by P[s, a, next state] at every step except the last.','expected_return: mu[:, None] * pi is the chance of every pair (s, a). Multiply it by R and add up.','pair = mu[:, None] * pi, then J += (pair * R).sum(), then mu = (pair[:, :, None] * P).sum(axis=(0, 1)).'],
 starter:r`import numpy as np
 from itertools import product
@@ -90,9 +90,12 @@ for k in range(5):
     A, c = fit_model(np.concatenate(As), np.concatenate(Ss)) # box 2: fit the model
     for _ in range(300):                                     # box 3: only computing
         W = improve(W, A, c, G, .1)
+    if not np.abs(W).max() < 1e6:
+        print("W ran away. Look at the sign and the size of your step.")
+        break
 `,
 solution:[['    # TODO: forward through the policy and the model,\n    #       then back to the gradient of the average reward in W\n    return W','    e = X @ W.T @ A.T + c - G\n    dr_da = -2 * e @ A\n    return W + lr * dr_da.T @ X / len(G)']],
-wrong:[[['W + lr','W - lr']],[['-2 * e @ A\n','-2 * e\n']],[['-2 * e @ A\n','-2 * e @ A.T\n']],[['e = X @ W.T @ A.T + c - G','e = X @ W.T - G']]],
+wrong:[[['W + lr','W - lr']],[[' / len(G)','']],[['return W + lr * dr_da.T @ X / len(G)','return dr_da.T @ X / len(G)']],[['-2 * e @ A\n','-2 * e\n']],[['-2 * e @ A\n','-2 * e @ A.T\n']],[['e = X @ W.T @ A.T + c - G','e = X @ W.T - G']]],
 check:r`
 import numpy as np
 _r = np.random.default_rng(4); _W, _A, _c, _G = _r.normal(size=(2, 3)), np.array([[.9, .5], [-.3, 1.1]]), np.array([.2, -.4]), _r.uniform(-1, 1, size=(20, 2))
@@ -105,8 +108,10 @@ _n = np.asarray(improve(_W.copy(), _A, _c, _G, 1e-3), float)
 assert _n.shape == (2, 3), f"Return a new W with shape (2, 3). Yours has shape {_n.shape}."
 _d = (_n - _W) / 1e-3
 assert np.abs(_d).max() > 1e-6, "W did not change."
+assert not np.allclose(_n, _g, rtol=.02), "You returned the gradient. Return the new weights: W + lr * gradient."
 assert _J(_n) > _J(_W), "The average reward went down. Check the sign: you want to climb."
-assert np.allclose(_d, _g, atol=1e-3), "The reward goes up, but this is not the gradient. Did you go back through the model (multiply the error by A), and use c in the forward pass?"
+assert not np.allclose(_d, _g * 20, rtol=.02), "Your gradient is the sum over the goals. Divide by len(G) to get the average."
+assert np.allclose(_d, _g, atol=1e-3), "The reward goes up, but this is not lr times the gradient. Check four things: the 2 from the square, A on the way back, c on the way forward, and lr."
 `,after:'The robot tried each round only 15 times, and all the learning happened inside the model. After one round the miss drops from 23 cm to about 2 cm. The small rest is noise, and the real table is slightly curved while the model is linear. That is the weak point of this approach: the policy is only as good as the model where it matters.'},
 
 values:{title:'Q and V, from the last step to the first',task:'Write the backward pass in `values`. At step `t`: Q is the reward plus the average V of the next state, and V is the average of Q under the policy. After the last step, V is 0. Then write `greedy`: chance 1 for the best action in every state and at every step.',
@@ -191,7 +196,7 @@ print(f"  reaches the new goal {reach(new, pi2, NEW_GOAL):.0%}"
 show(pi2, NEW_GOAL)
 `,
 solution:[['    # TODO: count, then divide. Never tried: stay in s\n    return np.full((S, A, S), 1 / S)','    C = np.zeros((S, A, S))\n    np.add.at(C, (s, a, s2), 1)\n    n = C.sum(axis=2, keepdims=True)\n    stay = np.repeat(np.eye(S)[:, None], A, axis=1)\n    return np.where(n > 0, C / np.maximum(n, 1), stay)'],['        Q = np.zeros(P.shape[:2])        # TODO: step cost 0.04, then pay and V','        Q = -0.04 + P @ (pay + V)']],
-wrong:[[['np.where(n > 0, C / np.maximum(n, 1), stay)','C / np.maximum(n, 1)']],[['    np.add.at(C, (s, a, s2), 1)','    C[s, a, s2] = 1']],[['P @ (pay + V)','P @ V']],[['-0.04 + P @ (pay + V)','-0.04 + P @ pay']]],
+wrong:[[['np.where(n > 0, C / np.maximum(n, 1), stay)','C / np.maximum(n, 1)']],[['    np.add.at(C, (s, a, s2), 1)','    C[s, a, s2] = 1']],[['P @ (pay + V)','P @ V']],[['-0.04 + P @ (pay + V)','-0.04 + P @ pay']],[['-0.04 + P @ (pay + V)','-0.04 + (pay + V)[P.argmax(axis=2)]']]],
 check:r`
 import numpy as np
 _s, _a, _k = np.array([0, 0, 0, 0, 1, 2]), np.array([1, 1, 1, 0, 0, 1]), np.array([1, 1, 2, 0, 2, 2])
@@ -202,7 +207,9 @@ assert np.allclose(_P[1, 1], [0, 1, 0]), f"Pair (1, 1) was never tried, so it sh
 _M = np.zeros((4, 2, 4)); _M[0, 0, 0] = 1; _M[0, 1, 1] = 1; _M[1, 0, 3] = 1; _M[1, 1, 2] = .9; _M[1, 1, 1] = .1; _M[2, :, 2] = 1; _M[3, :, 3] = 1
 _q = plan(_M, np.array([0, 0, 1., -1]))
 assert _q[1].argmax() == 1, "In a small test world, plan does not pick the goal over the pit when it stands next to both. Is pay in the backup?"
-assert _q[0].argmax() == 1, "In a small test world, plan does not find a goal that is two moves away. Is V of the next cell in the backup?"
+assert _q[0].argmax() == 1, "In a small test world, plan does not take the short way to a goal two moves away. Is V of the next cell in the backup, and the step cost of 0.04?"
+_N = np.zeros((4, 2, 4)); _N[0, 0, 1] = .55; _N[0, 0, 2] = .45; _N[0, 1, 3] = 1; _N[1, :, 1] = _N[2, :, 2] = _N[3, :, 3] = 1
+assert plan(_N, np.array([0, 1., -1, .5]))[0].argmax() == 1, "Move A leads to +1 with chance 0.55 and to -1 with chance 0.45. Move B always gives 0.5. plan should pick B: average over all next cells, not only the most likely one."
 `,after:'With 100 recorded moves the model has holes, and the plan often fails. With 400 it is close to perfect. When the goal moves, the model stays right, so a new plan costs only computing. The old policy walks to the old corner. A method that stored only the policy or Q would have to learn again.'},
 
 diverge:{title:'A perfect fit that runs away',task:'Write one round of fitted value iteration. The value function is linear: `V = Phi @ w`, with one row of features per state. Make the targets $y = r + \\gamma V(s\')$ with the **old** `w`. Then return the `w` with the smallest squared error to those targets.',
@@ -290,7 +297,7 @@ for d in [2, 4, 6]:
               f"   average Q {np.mean(score):.2f}")
 `,
 solution:[['        # TODO: draw, clip, score, fit mu and sig to the best, remember the best\n        pass','        a = np.clip(rng.normal(mu, sig, size=(n, d)), -1, 1)\n        q = Q(a)\n        top = a[np.argsort(q)[-keep:]]\n        mu, sig = top.mean(axis=0), top.std(axis=0) + 1e-3\n        if q.max() > best_q:\n            best_a, best_q = a[q.argmax()], q.max()']],
-wrong:[[['np.argsort(q)[-keep:]','np.argsort(q)[:keep]']],[['        mu, sig = top.mean(axis=0), top.std(axis=0) + 1e-3\n','']],[['        if q.max() > best_q:\n            best_a, best_q = a[q.argmax()], q.max()','        best_a = mu']],[[', -1, 1)\n        q = Q(a)',', -9, 9)\n        q = Q(a)']]],
+wrong:[[['np.argsort(q)[-keep:]','np.argsort(q)[:keep]']],[['        mu, sig = top.mean(axis=0), top.std(axis=0) + 1e-3\n','']],[['        if q.max() > best_q:\n            best_a, best_q = a[q.argmax()], q.max()','        best_a = mu']],[['if q.max() > best_q','if True']],[[', -1, 1)\n        q = Q(a)',', -9, 9)\n        q = Q(a)']]],
 check:r`
 import numpy as np
 _c, _log = np.array([.5, -.4, .3]), []
@@ -304,6 +311,9 @@ assert _s[-1] < .4 * _s[0], "The samples do not get narrower from round to round
 assert _m[-1] < .15, "The samples do not move toward the high scores. Fit mu to the best few (the highest q)."
 _all = np.concatenate(_log); _b = _all[(-((_all - _c) ** 2).sum(1)).argmax()]
 assert _a.shape == (3,) and np.allclose(_a, _b), "Return the single best action you scored in any round, not the mean of the last ones."
+for _k in range(30):
+    _log.clear(); _a = np.asarray(cem(_Q, 3, 10, 4, 4, np.random.default_rng(_k)), float); _all = np.concatenate(_log)
+    assert np.allclose(_a, _all[(-((_all - _c) ** 2).sum(1)).argmax()]), "Sometimes an early round has the best action. Keep the best one over all rounds, not only the best of the last round."
 `,after:'With 2 numbers, a few bins per number are fine. With 6 numbers, 5 bins already cost 15,625 scores. CEM decides itself how many it uses. With 6 numbers, 2 rounds miss the top more often and 5 rounds get close again, for 320 scores. It can still end on a lower peak. QT-Opt used 64 samples and 2 rounds for every single action.'},
 
 matrix:{title:'The RL goal as matrix products',task:'Write `chain_matrix`. Number the pairs (s, a) as `s * A + a`. Entry $T_{ij}$ is the chance that pair $j$ is followed by pair $i$: $p(s\'\\mid s,a)\\,\\pi(a\'\\mid s\')$. Then write `long_run`: the average reward per step for ever, from the $\\bar\\mu$ with $T\\bar\\mu=\\bar\\mu$ that adds up to 1.',
@@ -341,7 +351,7 @@ for f, g in [(1, 1), (0, 0), (.5, .5), (1, 0)]:
           f" {long_run(T, r):12.3f}")
 `,
 solution:[['    # TODO\n    return np.eye(S * A)','    T = np.zeros((S * A, S * A))\n    for s in range(S):\n        for a in range(A):\n            for s2 in range(S):\n                for a2 in range(A):\n                    T[s2 * A + a2, s * A + a] = P[s, a, s2] * pi[s2, a2]\n    return T'],['    # TODO: find mu with T @ mu = mu, scale it to sum 1, return mu @ r\n    return 0.0','    vals, vecs = np.linalg.eig(T)\n    mu = np.real(vecs[:, np.argmin(abs(vals - 1))])\n    return mu / mu.sum() @ r']],
-wrong:[[['T[s2 * A + a2, s * A + a]','T[s * A + a, s2 * A + a2]']],[['P[s, a, s2] * pi[s2, a2]','P[s, a, s2] * pi[s, a2]']],[['np.argmin(abs(vals - 1))','np.argmin(abs(vals))']],[['return mu / mu.sum() @ r','return mu @ r']]],
+wrong:[[['T[s2 * A + a2, s * A + a]','T[s * A + a, s2 * A + a2]']],[['P[s, a, s2] * pi[s2, a2]','P[s, a, s2] * pi[s, a2]']],[['np.argmin(abs(vals - 1))','np.argmin(abs(vals))']],[['return mu / mu.sum() @ r','return mu @ r']],[['np.argmin(abs(vals - 1))','0']]],
 check:r`
 import numpy as np
 _r = np.random.default_rng(9); _P = _r.dirichlet(np.ones(4), size=(4, 3)); _pi = _r.dirichlet(np.ones(3), size=4)
@@ -355,5 +365,7 @@ assert np.allclose(_T, _G), "Some entries of T do not match p(s'|s,a) * pi(a'|s'
 for _ in range(3000): _m = _G @ _m
 _j = float(np.real(long_run(_G, _R)))
 assert abs(_j - _m @ _R) < 1e-6, f"long_run gives {_j:.4f}, but running the chain for a long time gives {_m @ _R:.4f}. Use the eigenvector with eigenvalue 1, scaled to add up to 1."
+_j = float(np.real(long_run(np.array([[.5, .2], [.5, .8]]), np.array([1., 0]))))
+assert abs(_j - 2 / 7) < 1e-6, f"For the chain [[.5, .2], [.5, .8]] with rewards 1 and 0, long_run should give 0.286. Yours: {_j:.3f}. eig does not sort the eigenvalues, so search for the one closest to 1."
 `,after:'Four numbers in a policy, one matrix, one eigenvector, and you know the reward per step for ever without running the robot. After 1,000 steps the average is already within 0.002 of it. Real tasks have far too many states for this matrix, so RL estimates these averages from samples instead.'}
 };

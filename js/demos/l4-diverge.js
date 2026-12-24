@@ -11,7 +11,7 @@ export default function diverge(st,ui){
   return{
     controls:[{id:'g',label:'Discount, γ',min:.5,max:1,step:.01,value:.95,fmt:v=>(+v).toFixed(2)},{id:'k',label:'Feature of state 2, k',min:0,max:3,step:.1,value:2,fmt:v=>(+v).toFixed(1)},{id:'go',type:'button',label:'One round: target, then fit',go:1,run:()=>{todo=2;tt=1}},{id:'re',type:'button',label:'Reset w to 1',run:()=>{w=1;W=[1];n=0;phase=1;todo=0;ui.set({})}}],
     steps:[
-      {text:'Two states, and every reward is 0. So every value should be 0. We store one number w: V(state 1) = w and V(state 2) = k·w (red). Press <b>One round</b> a few times and watch w.',set:{g:.95,k:2},run:()=>{w=1;W=[1];n=0;phase=1;todo=0}},
+      {text:'A tiny made-up task (not on the slides). Two states, and every reward is 0, so every value should be 0. We store one number w: V(state 1) = w and V(state 2) = k·w (red). Press <b>One round</b> a few times and watch w.',set:{g:.95,k:2},run:()=>{w=1;W=[1];n=0;phase=1;todo=0}},
       {text:'Each round makes targets (yellow) from its own guess: γ times the value of the next state. Then it fits w to them. The fit is perfect least squares each time, and w still grows. Here are 8 rounds.',set:{g:.95,k:2},run:()=>{w=1;W=[1];n=0;phase=1;todo=16}},
       {text:'Lower γ to 0.7. The same rounds now shrink w to 0. The method is the same and only a number changed. Nothing in the fit itself warns you.',set:{g:.7,k:2},run:()=>{w=1;W=[1];n=0;phase=1;todo=16}},
       {text:'Your turn. With γ = 0.95, find the smallest k for which w blows up. The factor in the equation decides: above 1 it grows, below 1 it shrinks. Gradient descent on one fixed loss, with small steps, never does this.',set:{g:.95,k:1},run:()=>{w=1;W=[1];n=0;phase=1;todo=0}}],

@@ -152,13 +152,13 @@ _w = sweep_values(_m, "G", 1)
 assert abs(_w["e"] - 1) < 1e-9 and sweep_values(_m, "G", 0)["a"] == 0, "The number of sweeps k is not used."
 `,after:'The black run starts at our start and misses. The grey run reaches the goal but starts elsewhere. The red route joins the two and appears in no recording. Copying the data would take the wrong branch 16 times out of 20. Offline RL (Lectures 15 and 16) builds on this.'},
 
-plan:{title:'Learning plus search',task:'A small model of the table is already fitted: `features(V) @ W` predicts where pushes `V` land. Write `plan`. Draw `m` random pushes, predict where each one lands, and return the push that lands closest to the goal.',
+plan:{title:'Learning plus search',task:'A small model of the table is already fitted: `features(V) @ W` predicts where pushes `V` land. Write `plan`. Draw `m` random pushes (sideways from −1 to 1, forward from 0 to 1), predict where each one lands, and return the push that lands closest to the goal.',
 hint:['The model is cheap to ask. Ask it about many pushes and keep one.','Draw pushes with rng.uniform([-1, 0], [1, 1], size=(m, 2)). Predict all of them at once with features(V) @ W.','d = np.linalg.norm(features(V) @ W - goal, axis=1), then return V[np.argmin(d)]'],
 starter:r`import numpy as np
 
 def land(V):
-    """The real table, hidden from the robot.
-    Push (sideways, forward) in, landing spot (x, z) out."""
+    """The real table, hidden from the robot. Do not use it in plan().
+    Push (sideways -1 to 1, forward 0 to 1) in, landing spot (x, z) out."""
     x, z = np.atleast_2d(V).T
     return np.stack([1.9*x + .5*z*z - .35*x*z, 1.05*z + z*z - .45*x*x*z - .8], 1)
 
@@ -192,17 +192,21 @@ for n in [3, 10, 100]:
     print(f"{n:6d} ", "".join(f"{x:7.1f}" for x in row))
 `,
 solution:[['    # TODO: draw m pushes, predict them, keep the closest to the goal\n    return np.array([0.0, 0.5])','    V = rng.uniform([-1, 0], [1, 1], size=(m, 2))\n    d = np.linalg.norm(features(V) @ W - goal, axis=1)\n    return V[np.argmin(d)]']],
-wrong:[[['V[np.argmin(d)]','V[np.argmax(d)]']],[['size=(m, 2)','size=(8, 2)']],[['features(V) @ W - goal, axis=1)','V - goal, axis=1)']]],
+wrong:[[['V[np.argmin(d)]','V[np.argmax(d)]']],[['size=(m, 2)','size=(8, 2)']],[['features(V) @ W - goal','land(V) - goal']],[['rng.uniform([-1, 0], [1, 1], size=(m, 2))','rng.random((m, 2))']],[['rng.uniform([-1, 0], [1, 1], size=(m, 2))','rng.normal(0, 0.5, size=(m, 2))']],[['features(V) @ W - goal, axis=1)','V - goal, axis=1)']]],
 check:r`
 import numpy as np
 _r = np.random.default_rng(7); _V = _r.uniform([-1, 0], [1, 1], size=(200, 2)); _W = fit(_V, land(_V)); _g = np.array([.7, .6])
 _p = np.asarray(plan(_W, _g, 400, np.random.default_rng(1)), float)
 assert _p.shape == (2,), f"Return one push with shape (2,). Yours has shape {_p.shape}."
 assert abs(_p[0]) <= 1 and 0 <= _p[1] <= 1, "Pushes must stay in the box: sideways -1 to 1, forward 0 to 1."
-_e = lambda m: np.mean([np.linalg.norm(features(plan(_W, _g, m, np.random.default_rng(k))) @ _W - _g) for k in range(40)])
+_e = lambda m, g=_g: np.mean([np.linalg.norm(features(plan(_W, g, m, np.random.default_rng(k))) @ _W - g) for k in range(40)])
 _a, _b = _e(5), _e(400)
 assert _b < .12, f"With 400 imagined pushes, the best one should land very close to the goal in the model. Yours is {_b:.2f} away on average."
+for _h in ([2.8, 1.5], [-2.8, 1.5], [0, -2.5]):
+    _p = plan(_W, np.array(_h), 400, np.random.default_rng(3))
+    assert abs(_p[0]) <= 1 and 0 <= _p[1] <= 1, f"For a goal that is too far away, plan returned the push {np.round(_p, 2)}. Draw pushes only in the box: sideways -1 to 1, forward 0 to 1."
+assert _e(400, np.array([-.9, .5])) < .15, "Goals on the left are missed by a lot. Draw the sideways part from -1 to 1, not from 0 to 1."
 assert _a > 2.5 * _b, "The number of imagined pushes m does not seem to matter. Draw exactly m."
-_W2 = _W[:, ::-1]; _q = plan(_W2, _g[::-1], 400, np.random.default_rng(2))
-assert np.linalg.norm(features(_q) @ _W2 - _g[::-1]) < .3, "Use the model W that was passed in."
+_W2 = _W.copy(); _W2[0] += [.8, -.6]; _g2 = (features([[-.3, .6]]) @ _W2)[0]; _q = plan(_W2, _g2, 400, np.random.default_rng(2))
+assert np.linalg.norm(features(_q) @ _W2 - _g2) < .3, "Given another model W, plan still acts as before. Predict with features(V) @ W, not with the real table."
 `,after:'Read the table along a row and down a column. More search does not fix a model built from 3 pushes, and 100 pushes do not help if you only imagine 3 plans. The bottom right corner needs both.'}};

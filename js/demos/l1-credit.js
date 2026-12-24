@@ -7,8 +7,8 @@ export default function creditDemo(st){
   return{
     controls:[{id:'n',label:'Runs collected, N',min:2,max:200,step:1,value:10},{id:'T',label:'Choices per run, T',min:3,max:12,step:1,value:8},{id:'l',label:'Results that are pure luck',min:0,max:.9,step:.1,value:0,fmt:v=>Math.round(v*100)+'%'},{id:'d',type:'toggle',label:'Reward right after each step',value:false}],
     steps:[
-      {text:'Each row is one run: 8 choices from left to right, option A (red) or B (white). The reward comes at the end (yellow = success). One choice decides it, plus some luck. Which column is it? You only have 6 runs.',set:{n:6,T:8,l:.3,d:false}},
-      {text:'The bars do it for you. For each step: average reward when it chose A, minus average reward when it chose B. That is the credit for that step. With 60 runs, step 3 stands out, and it is the right one.',set:{n:60,T:8,l:.3,d:false}},
+      {text:'Each row is one run: 8 choices from left to right, option A (red) or B (white). The reward comes at the end (yellow = success). Only step 3 matters, plus some luck. The robot does not know that. After 6 runs it blames another step (yellow bar).',set:{n:6,T:8,l:.3,d:false}},
+      {text:'How the bars work. For each step: average reward when it chose A, minus average reward when it chose B. That is the credit for that step. With 60 runs step 3 stands out, and it is the right one.',set:{n:60,T:8,l:.3,d:false}},
       {text:'Now 7 in 10 results are pure luck. With 20 runs a useless step gets the most credit, just by chance. The chart shows how often the right step wins. More runs fix it, slowly.',set:{n:20,T:8,l:.7,d:false}},
       {text:'Now pay the reward at the step that earned it. No other step gets any, so nothing is left to untangle. Good intermediate rewards make learning faster. Bad ones teach the wrong thing.',set:{n:20,T:8,l:.7,d:true}},
       {text:'Your turn. End reward only, 12 choices, 50% luck. How many runs do you need before the right step wins 95% of the time? Guess first, then use the chart.',set:{n:10,T:12,l:.5,d:false}}],
