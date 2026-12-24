@@ -1,0 +1,25 @@
+// Lecture 20, clip 1: one demonstration, four rewards. All explain it, but they disagree as soon as the laptop moves.
+import {THREE,C,Arm} from '../stage.js';import {tiles,ramp} from '../kit.js';import {laptop,cup} from './l20-scene.js';import {NX,NZ,N,START,GOAL,LAP} from './l20-grid.sim.js';import {DEMO,table,explain,plan,touches} from './l20-ambiguous.sim.js';
+const S=.33,Y=.17,ANY=[[0,3,1,3,2,3,2,2,2,1,3,1,4,1,4,0,5,0,6,0,6,1,7,1,8,1,8,2,8,3,9,3,10,3],[0,3,0,4,0,5,1,5,2,5,2,6,3,6,4,6,5,6,6,6,7,6,7,5,8,5,9,5,9,4,10,4,10,3],[0,3,1,3,2,3,3,3,4,3,5,3,6,3,7,3,8,3,9,3,10,3]].map(a=>a.reduce((P,v,i)=>(i%2?P.push(a[i-1]+NX*v):0,P),[]));
+export default function ambiguous(st,ui){
+  st.table();const T=tiles(st,{nx:NX,nz:NZ,size:S,gap:.025}),at=s=>T.all[s],lap=laptop(st,3*S*.94,2*S*.94),arm=new Arm(st),mug=cup(st,C.red,1.5),lines=st.group(),ll=st.label('laptop',[0,.1,0]);arm.grip=.0165;
+  st.label('start',[at(START).x-.02,.06,.19]);st.label('goal',[at(GOAL).x+.02,.06,.19]);
+  let p={},path=[],way=[],lift=true,shown='',nr=0,wait=0;
+  const from=()=>{const P=p.reward==='zero'?ANY[nr++%3]:path;way=P.map(s=>[at(s).x,at(s).z]);lift=true;wait=0};
+  return{
+    controls:[{id:'reward',type:'choice',label:'Which reward',value:'laptop',options:[['zero','Always 0'],['short','Short path'],['laptop','Not near the laptop'],['lane','Use the back lane']]},{id:'x',label:'Laptop, left to right',min:2,max:8,step:1,value:LAP[0]},{id:'z',label:'Laptop, back to front',min:1,max:6,step:1,value:LAP[1]}],
+    steps:[
+      {text:'Black: a person showed one path for a cup, around the back of the laptop. What was she after? Here is one guess: every move costs 1, and moves next to the laptop cost 3. Yellow tiles are cheap. The best path for this reward (red) is as good as hers, so the guess <b>explains</b> the demonstration.',set:{reward:'laptop',x:5,z:4}},
+      {text:'Another guess: she does not care about laptops at all. She likes to use the back lane, and moves outside of it cost 3. The same red path, and this explains the demonstration <b>equally well</b>. One demonstration cannot tell the two apart.',set:{reward:'lane',x:5,z:4}},
+      {text:'The most annoying guess: the reward is 0 everywhere. Then every path is optimal, hers too. It explains <b>any</b> demonstration, and so it says nothing. Three such paths are red, and the arm takes another one each time.',set:{reward:'zero',x:5,z:4}},
+      {text:'Some guesses can be ruled out. If she only wanted a short path, she would have gone straight: 10 moves, not 14. Her total is −14 and the best possible is −10. So this reward does not explain what she did.',set:{reward:'short',x:5,z:4}},
+      {text:'The laptop now stands further back, and "use the back lane" sends the cup right over it. "Not near the laptop" would go around. Switch between the two. In a new situation, the question which reward she had suddenly matters.',set:{reward:'lane',x:5,z:2}},
+      {text:'Your turn. You may ask her for <b>one more</b> demonstration, and you choose where the laptop stands. Find a place where the two rewards want clearly different paths. Then find one where asking again would teach you nothing.',set:{reward:'laptop',x:5,z:4}}],
+    update(q){p=q;const L=[+p.x,+p.z],k=[p.reward,p.x,p.z].join(),r=table(p.reward,L);path=plan(p.reward,L)??ANY[0];for(let s=0;s<N;s++)at(s).set({color:ramp(p.reward==='zero'?.55:r[s]>-2?.85:.1,C.yellow),h:.03});
+      lap.position.set(at(L[0]).x,.02,(at(L[0]+NX*L[1]).z+at(L[0]+NX*(L[1]-1)).z)/2);ll.pos.set(lap.position.x,.09,lap.position.z+.1);lines.wipe();const f=(P,c,w,h,o)=>st.line(P.map(s=>[at(s).x+o,h,at(s).z+o]),{color:c,width:w,parent:lines});(p.reward==='zero'?ANY:[path]).forEach((P,i)=>f(P,C.red,3.5,.085,-.03+i*.012));f(DEMO,C.ink,4.5,.095,.03);if(k!==shown){shown=k;from()}},
+    frame(dt){const a=arm.pos;if(way.length){const[x,z]=way[0],d=Math.hypot(x-a.x,z-a.z),m=dt*(lift?2.6:1.15);if(lift){if(d>.02&&a.y<.5)arm.tip(a.x,Math.min(.55,a.y+dt*2),a.z);else if(d>.02){const k=Math.min(1,m/d);arm.tip(a.x+(x-a.x)*k,a.y,a.z+(z-a.z)*k)}else if(a.y>Y+.005)arm.tip(x,Math.max(Y,a.y-dt*2),z);else{lift=false;way.shift()}}
+        else if(d<=m){arm.tip(x,Y,z);way.shift()}else arm.tip(a.x+(x-a.x)*m/d,Y,a.z+(z-a.z)*m/d)}else if((wait+=dt)>1)from();
+      mug.position.set(arm.pos.x,arm.pos.y-.12,arm.pos.z)},
+    live(){const L=[+p.x,+p.z],e=explain(p.reward),ok=e.demo===e.best,P=path;return{big:[[ok?'Yes':'No','explains the demonstration?',!ok],[e.demo||'0','total reward of the demonstration'],[e.best||'0','best total anyone could get'],[p.reward==='zero'?'any':`${P.length-1} / ${touches(P,L)}`,p.reward==='zero'?'path is optimal':'moves on the red path / next to the laptop',p.reward!=='zero'&&touches(P,L)>0]],
+      tex:String.raw`\sum_t r(s_t)\ \text{on the demonstration}=${e.demo||0}\ ${ok?'=':String.raw`\lt`}\ ${e.best||0}=\max_\tau\sum_t r(s_t)`,note:p.x!=LAP[0]||p.z!=LAP[1]?'These numbers are about the first situation, the one that was shown. The red path is for the laptop where it stands now.':''}}}}
+ambiguous.view={eye:[.2,4.6,3.2],look:[0,.1,-.25]};
