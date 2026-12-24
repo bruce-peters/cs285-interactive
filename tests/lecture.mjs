@@ -1,5 +1,5 @@
 // node tests/lecture.mjs 5        checks one page: structure, equations, quizzes, Python exercises, demo claims
-import {readFileSync,writeFileSync,mkdtempSync,existsSync} from 'fs';import {tmpdir} from 'os';import {spawn} from 'child_process';import {lectures} from '../js/lectures.js';
+import {readdirSync,readFileSync,writeFileSync,mkdtempSync,existsSync} from 'fs';import {tmpdir} from 'os';import {spawn,spawnSync} from 'child_process';import {lectures} from '../js/lectures.js';
 const n=process.argv[2],guest=n[0]==='g',l=lectures.find(x=>x.n==n),root=new URL('..',import.meta.url).pathname,file=`../js/content/${guest?'guest'+n.slice(1):'lecture'+n}.js`;let bad=0;
 const fail=(...m)=>{bad++;console.log('FAIL',...m)},need=(ok,...m)=>ok||fail(...m);
 const W=(await import(file)).default,mod={exports:{}};new Function('module','exports','define',readFileSync(root+'vendor/katex/katex.min.js','utf8'))(mod,mod.exports);const K=mod.exports;
@@ -26,6 +26,8 @@ for(const[L,k]of labs){const at=`Python ${k}`;need(L.title&&L.task&&L.after,at,'
   jobs.push(async()=>{const a=await py(sol+'\n'+L.check);need(a.code===0,at,'solution fails:',a.err.slice(-400));need(a.ms<6000,at,'solution takes',a.ms,'ms of processor time here. In the browser it is several times slower');console.log(`--- ${at}: ${L.title} (${a.ms} ms)\n`+a.out.trimEnd().replace(/^/gm,'    '))});
   for(const w of L.wrong??[])jobs.push(async()=>{const b=await py(edit(sol,w,at)+'\n'+L.check),m=b.err.match(/AssertionError: (.*)/);need(m,at,'accepts or crashes on a wrong answer:',w[0][1].slice(0,60),b.err.slice(-160));if(m)console.log(`    ${at} catches: ${m[1].slice(0,130)}`)})}
 await Promise.all([0,1].map(async()=>{while(jobs.length)await jobs.shift()()}));
+// ---- demo files parse ----
+for(const f of readdirSync(root+'js/demos').filter(f=>f.startsWith(guest?n+'-':`l${n}-`))){const c=spawnSync('node',['--input-type=module','--check'],{input:readFileSync(root+'js/demos/'+f),encoding:'utf8'});need(c.status===0,'js/demos/'+f,'does not parse:',c.stderr.split('\n').slice(0,5).join(' '))}
 // ---- demo claims ----
 const claims=root+`tests/claims/${guest?n:'l'+n}.mjs`;if(existsSync(claims))await new Promise(ok=>spawn('node',[claims],{stdio:'inherit'}).on('close',c=>{need(c===0,'demo claims failed');ok()}));else fail('missing',claims.replace(root,''));
 console.log(bad?`${bad} problems`:`page ${n} ok: ${pages.length} parts, ${N} choice questions, right answer shortest/middle/longest ${rank.join('/')}`);process.exit(bad?1:0);
