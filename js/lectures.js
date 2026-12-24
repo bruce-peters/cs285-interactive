@@ -28,5 +28,5 @@ export const extra26={1:['DD8APgTEix4','Deep reinforcement learning'],2:['yatA09
 // Guest talks use the same page as a lecture, with one clip and the id g1 to g6.
 export const guests=[['BqZC7mDSbIg','Eric Mitchell: RL from human feedback','54:29'],['hZNqpUfqwH0','Andrea Zanette: statistical foundations of RL','1:00:15'],['CMBUdjvM3TY','Aviral Kumar, guest lecture','56:18'],['5gZnuAa55gQ','Dorsa Sadigh, guest lecture','1:01:41'],['uHiD_k96OL8','Kevin Frans, guest lecture (2026)','51:02'],['ntncGdwDUiY','Seohong Park, guest lecture (2026)','56:00']];
 // Lectures with a finished page. While writing one, open the site with ?try=5 to see it before it is listed here.
-const ready=[1,2,8,13,...new URLSearchParams(globalThis.location?.search??'').getAll('try')];
+const ready=[1,2,4,8,13,...new URLSearchParams(globalThis.location?.search??'').getAll('try')];
 export const workbooks=Object.fromEntries(ready.map(n=>[n,()=>import(`./content/${/^g/.test(n)?'guest'+n.slice(1):'lecture'+n}.js`)]));
