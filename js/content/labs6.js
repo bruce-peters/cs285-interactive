@@ -56,11 +56,13 @@ out = np.asarray(fit_round(V_.copy(), s_, r_, n_, d_))
 assert out.shape == (6,), "Return one value per state."
 assert not np.allclose(out, V_), "V did not change. Build the targets and average them."
 assert np.isclose(out[4], r_[6] + V_[5]), "State 4 has one step, so its value should be exactly r + V[next state]."
-assert np.isclose(out[3], (r_[3] + r_[4] + V_[0] + r_[5] + V_[1]) / 3), "State 3 is off. One of its steps ended the run, and that one must not add a next value."
-assert np.isclose(out[0], (r_[0] + V_[1] + r_[1] + V_[2]) / 2) and np.isclose(out[2], V_[2]), "Average per starting state s, and leave states without data alone."
+assert np.isclose(out[0], (r_[0] + V_[1] + r_[1] + V_[2]) / 2), "State 0 has two steps, so its value should be the average of their two targets."
+assert not np.isclose(out[3], (r_[3] + r_[4] + out[0] + r_[5] + out[1]) / 3), "Build all targets from the old V first. Yours already use values that this round has changed."
+assert np.isclose(out[3], (r_[3] + r_[4] + V_[0] + r_[5] + V_[1]) / 3), "State 3 is off. One of its steps ended the run, and that one adds its reward but no next value."
+assert np.isclose(out[2], V_[2]), "State 2 has no data, so its value should stay as it was."
 `,after:'Round 1 only knows about the last step before a reward. The error drops slowly, round by round, and ends below Monte Carlo on the same runs. With a neural network you do not wait for each fit to finish. You take a few gradient steps on the targets and then make new ones.'},
 
-online:{title:'One online actor-critic step',task:'Write `update`: learn from a single step `(s, a, r, s2, done)`. Compute the advantage estimate once, before you change anything. Move `V[s]` by `lr_v` times that number. Then move the policy numbers `H[s]` by `lr_pi` times the advantage times the gradient of $\\log\\pi(a|s)$. For a softmax policy that gradient is 1 for the chosen action and 0 for the others, minus the probabilities.',
+online:{title:'One online actor-critic step',task:'Write `update`: learn from a single step `(s, a, r, s2, done)`. First compute the advantage estimate. Move `V[s]` by `lr_v` times that number. Then move the policy numbers `H[s]` by `lr_pi` times the advantage times the gradient of $\\log\\pi(a|s)$. For a softmax policy that gradient is 1 for the chosen action and 0 for the others, minus the probabilities. (The slide computes the advantage again after the critic has moved. That only makes the actor\'s step smaller. Both ways pass.)',
 hint:['Three lines: the advantage, the critic, the actor. All three use the same single step.','adv = r + gamma * V[s2] - V[s], but without the V[s2] part when done is True. The gradient is np.eye(4)[a] - probs(H, s).','V[s] += lr_v * adv and H[s] += lr_pi * adv * (np.eye(4)[a] - probs(H, s))'],
 starter:r`import numpy as np
 W, D = 6, 4; START, TRAY = 18, 5          # a 6 x 4 table, numbered row by row
@@ -98,13 +100,16 @@ import numpy as np
 g = np.random.default_rng(2)
 def ref(H, V, s, a, r, s2, done, gamma, lv, lp):
     H, V = H.copy(), V.copy(); d = r + (0 if done else gamma * V[s2]) - V[s]; p = np.exp(H[s]) / np.exp(H[s]).sum(); e = np.zeros(4); e[a] = 1
-    V[s] += lv * d; H[s] += lp * d * (e - p); return H, V
+    V[s] += lv * d; late = r + (0 if done else gamma * V[s2]) - V[s]      # the slide's order: advantage from the new critic
+    return H[s] + lp * d * (e - p), H[s] + lp * late * (e - p), H, V
 for done in [False, True]:
     H0, V0 = g.normal(size=(24, 4)), g.normal(size=24); H1, V1 = H0.copy(), V0.copy()
-    update(H1, V1, 3, 2, 0.7, 9, done, gamma=0.9, lr_v=0.2, lr_pi=0.5); H2, V2 = ref(H0, V0, 3, 2, 0.7, 9, done, 0.9, 0.2, 0.5)
+    update(H1, V1, 3, 2, 0.7, 9, done, gamma=0.9, lr_v=0.2, lr_pi=0.5); row, row2, H2, V2 = ref(H0, V0, 3, 2, 0.7, 9, done, 0.9, 0.2, 0.5)
     assert not (np.allclose(H1, H0) and np.allclose(V1, V0)), "Nothing changed. Update H and V in place."
     assert np.allclose(V1, V2), ("The critic is off for a step that ended the run. There is no future after done." if done else "The critic should move by lr_v * (r + gamma * V[s2] - V[s]).")
-    assert np.allclose(H1, H2), "The critic is right, the actor is not. It should move by lr_pi * advantage * (one-hot of a, minus the probabilities)."
+    assert not np.allclose(H1, H0), "The critic is right, but H did not change. The actor has to move too."
+    assert np.allclose(H1[3], row) or np.allclose(H1[3], row2), "The critic is right, the actor is not. H[s] should move by lr_pi * advantage * (one-hot of a, minus the probabilities)."
+    H1[3] = H0[3]; assert np.allclose(H1, H0), "Only the row H[s] should change."
 `,after:'The arm gets close to the best route, one step at a time, without ever storing a whole run. With networks this exact loop is shaky, because one step makes a very noisy gradient. That is what parallel workers and replay buffers are for, in the next clip.'},
 
 offpolicy:{title:'Fix the critic for old data',task:'Write `targets` for a critic $Q(s,a)$ trained from a replay buffer. The stored next action was picked by an old policy, so do not use it. Average $Q(s\',\\cdot)$ with the chances of the policy you have <b>now</b>: `pi[s2]` holds one row of probabilities per step. No future after `done`.',
@@ -247,8 +252,11 @@ for i in range(4):
 H2, V2 = H0.copy(), V0.copy(); update(H2, V2, s_, a_, r_, n_, d_, gamma=0.9, lr_v=0.2, lr_pi=0.5)
 assert not np.allclose(V2, V0), "V did not change. Update H and V in place."
 assert np.isclose(V2[7], V1[7]), "State 7 has one worker, and its run ended. Its change should be lr_v / W * (r - V[s])."
-assert np.isclose(V2[3], V1[3]), "Three workers are in state 3 and all three must count. V[s] += ... keeps only one of them."
-assert np.allclose(H2, H1), "V is right, H is not. Use the same pattern: every worker adds its own row to H[s]."
+assert np.isclose(V2[3], V1[3]), "Three workers are in state 3. All three must count (V[s] += ... keeps only one), and all three use the old V."
+late, new = H0.copy(), r_ + 0.9 * V1[n_] * (1 - d_) - V1[s_]
+for i in range(4): p = np.exp(H0[s_[i]]) / np.exp(H0[s_[i]]).sum(); e = np.zeros(4); e[a_[i]] = 1; late[s_[i]] += 0.5 / 4 * new[i] * (e - p)
+assert not np.allclose(H2, late), "Your actor uses advantages from the new V. That can work too, but here compute them once, before V changes."
+assert np.allclose(H2, H1), "V is right, H is not. Every worker adds lr_pi / W * advantage * (one-hot of a, minus the probabilities) to its row H[s], and repeats must count here too."
 `,after:'One worker takes 2,000 steps and 16 workers take 32,000, so this is not a comparison per step. It is per update, which is what counts when the simulator is cheap. The average over 16 steps is a steadier gradient, so it can stand the 4 times larger step size used here.'},
 
 reparam:{title:'Two gradients through the noise',task:'Write `reparam_grads`. The action is $a=\\mu+\\sigma\\epsilon$ with $\\epsilon$ drawn from a standard normal. Return the gradient estimates of $E[Q(a)]$ for $\\mu$ and for $\\sigma$, both averaged over the given `eps`. You have the slope `dQ(a)`. Use the chain rule: how much does $a$ move when $\\mu$ moves, and when $\\sigma$ moves?',

@@ -1,11 +1,11 @@
 // 2026 recording: start from off-policy actor-critic, make the actor sharper and sharper, and Q-learning is what is left.
-import {THREE,C,rng,chart} from '../stage.js';import {tiles,bars,ramp} from '../kit.js';import {pick,head,wide} from './l6-pick.js';
+import {THREE,C,rng,chart} from '../stage.js';import {tiles,bars,ramp} from '../kit.js';import {pick,head,wide,moves} from './l6-pick.js';
 import {NX,NZ,S,TRAY,WALL,G,MOVES,open,move,buffer,actor,next,fresh,learn,solve,steps} from './l7-noactor.sim.js';
 const NM=['right','left','back','front'],f=v=>v.toFixed(2),BEG=18;
 export default function noactor(st,ui){
   wide(st);
   const T=tiles(st,{nx:NX,nz:NZ,size:.56}),H=T.all.map(()=>[0,1,2,3].map(()=>head(st,T.group,C.red,.06))),BQ=bars(st,{n:4,x:[1.95,3.55],z:-.35,width:.7,depth:.26,height:1.05,color:C.yellow}),BP=bars(st,{n:4,x:[1.95,3.55],z:.75,width:.7,depth:.26,height:.7,color:C.red}),ring=st.mesh(new THREE.BoxGeometry(.6,.02,.6),C.ink,[0,0,0]);T.group.position.x=-.75;
-  NM.forEach((n,a)=>st.label(n,[BP.x(a),-.06,1.12]));st.label('Q(s′, a′)',[2.75,1.2,-.35]);st.label('actor π(a′|s′)',[2.75,-.06,1.5]);const m=st.mesh(new THREE.BoxGeometry(1.75,.015,.4),C.ink,[2.75,0,-.35],{transparent:true,opacity:.5,depthWrite:false});
+  moves(st,NM,a=>[BP.x(a),-.06,1.12],true);st.label('Q(s′, a′)',[2.75,1.2,-.35]);st.label('actor π(a′|s′)',[2.75,-.06,1.5]);const m=st.mesh(new THREE.BoxGeometry(1.75,.015,.4),C.ink,[2.75,0,-.35],{transparent:true,opacity:.5,depthWrite:false});
   let Q=fresh(),D=buffer(2000,rng(3)),u=rng(4),n=0,todo=0,hist=[],k=0,best={},sig='';const reset=()=>{Q=fresh();u=rng(4);n=0;todo=0;hist=[[0,0]]};reset();
   const goal=T=>best[T]??=next(solve(T)[BEG],T);
   const draw=p=>{const t=+p.t,s2=+p.s;T.all.forEach((c,s)=>{H[s].forEach(h=>h.visible=false);if(WALL.includes(s))return void c.set({color:ramp(1,C.ink),h:.1});if(s===TRAY)return void c.set({color:ramp(1),h:.12,text:'tray'});const v=next(Q[s],t),w=actor(Q[s],t),any=Math.max(...Q[s])>0;c.set({color:ramp(v),h:.05,text:f(v).replace('0.','.')+'\u200b'});if(any)w.forEach((q,a)=>{const h=H[s][a];h.visible=q>.03;h.scale.setScalar(.3+q*.8);h.scale.z=.3;h.put(c.x,.07,c.z,MOVES[a],.24)})});

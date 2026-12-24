@@ -1,5 +1,5 @@
 // Clip 1: Q, V and advantage of one fixed policy, solved exactly on a small grid.
-import {THREE,C} from '../stage.js';import {tiles,ball,ramp} from '../kit.js';import {pick,head,wide} from './l6-pick.js';
+import {THREE,C} from '../stage.js';import {tiles,ball,ramp} from '../kit.js';import {pick,head,wide,moves} from './l6-pick.js';
 import {NX,NZ,MOVES,isTray,isGap,usual,probs,qs,solve,at} from './l6-values.sim.js';
 const f=v=>(v<-.05?'−':'')+Math.abs(v).toFixed(1),t=v=>(v<-.05?'-':'')+Math.abs(v).toFixed(1),Hh=q=>Math.max(.03,(q+16)*.062);
 export default function values(st,ui){
@@ -8,7 +8,7 @@ export default function values(st,ui){
   const me=ball(st,[0,0,0],{color:C.ink,r:.09}),B=tiles(st,{nx:4,nz:1,size:.5,gap:.1});B.group.position.set(2.05,0,.35);
   const slab=st.mesh(new THREE.BoxGeometry(2.2,.02,.62),C.ink,[2.05,0,.35],{transparent:true,opacity:.35,depthWrite:false});
   const lv=st.label('',[2.05,0,-.1]);
-  MOVES.forEach((m,a)=>st.label(m[2],[2.05+(a-1.5)*.5,.02,.85]));
+  moves(st,MOVES.map(m=>m[2]),a=>[2.05+(a-1.5)*.5,.02,.85]);
   let V=solve(.2),eps=.2;
   pick(st,T.all.map(x=>x.m),k=>{const i=k%NX,j=k/NX|0;if(!isTray(i,j)&&!isGap(i,j))ui.set({i,j})});
   return{

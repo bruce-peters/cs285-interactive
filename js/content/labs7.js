@@ -123,11 +123,11 @@ import numpy as np
 p = np.asarray(boltzmann(np.array([1.0, 2.0, 4.0]), 2.0)); w = np.exp([0.5, 1.0, 2.0])
 assert np.isclose(p.sum(), 1), "The chances must add up to 1."
 assert np.allclose(p, w / w.sum()), "The chances should be proportional to exp(q / T). A small T means a sharper choice."
-with np.errstate(all="ignore"): p = np.asarray(boltzmann(np.array([1000.0, 1001.0]), 1.0))
-assert np.all(np.isfinite(p)) and np.isclose(p[1], 0.7311, atol=1e-3), "Large q values break it, because exp overflows. Subtract q.max() first."
+with np.errstate(all="ignore"): p = np.asarray(boltzmann(np.array([0.0, 3000.0, 3001.0]), 1.0))
+assert np.all(np.isfinite(p)) and np.isclose(p[2], 0.7311, atol=1e-3), "Large q values break it, because exp overflows. Subtract q.max() first."
 g = np.random.default_rng(2); Q0 = g.normal(size=(5, 3)); Q1 = Q0.copy(); q_step(Q1, 1, 0, 0.5, 3, False, alpha=0.2, gamma=0.9)
 assert not np.allclose(Q1, Q0), "Q did not change. Update it in place."
-assert np.isclose(Q1[1, 0], Q0[1, 0] + 0.2 * (0.5 + 0.9 * Q0[3].max() - Q0[1, 0])), "Use the best Q value of the next state s2 in the target."
+assert np.isclose(Q1[1, 0], Q0[1, 0] + 0.2 * (0.5 + 0.9 * Q0[3].max() - Q0[1, 0])), "Q[s, a] should move by alpha * (r + gamma * (best Q value of s2) - Q[s, a])."
 Q1[1, 0] = Q0[1, 0]; assert np.allclose(Q1, Q0), "Only Q[s, a] should change."
 Q1 = Q0.copy(); q_step(Q1, 1, 0, 0.5, 3, True, alpha=0.2, gamma=0.9); assert np.isclose(Q1[1, 0], Q0[1, 0] + 0.2 * (0.5 - Q0[1, 0])), "When the run ended, the target is just the reward."
 `,after:'With T = 0.01 it locks on to the prize it found first, which is often the small one. With T = 1 it learns the right thing but keeps acting almost at random. The right temperature depends on the size of the rewards: if you pay 100 in place of 1, T has to grow by the same factor.'},

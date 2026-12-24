@@ -1,5 +1,7 @@
 // Checks every number that the Lecture 6 demos and pages state.
 import {readFileSync} from 'fs';
+import {spawnSync} from 'child_process';
+import {labs} from '../../js/content/labs6.js';
 import * as v from '../../js/demos/l6-values.sim.js';
 import * as e from '../../js/demos/l6-eval.sim.js';
 import * as l from '../../js/demos/l6-loop.sim.js';
@@ -61,4 +63,7 @@ t('page 5: 16 x 4 x 1000',[16*4*1000,64000/20/60],near(64000/20/60,53,.5));
 const H=[.3,.4,.5,.6,.7,.8,.9].map(x=>q(p.spreads(0,x,.5)));t('reparam: challenge has a crossing',H,H[0]>1&&H.at(-1)<1);
 const eps=1e-4;t('reparam: the slope is the derivative of the average',[s.g,(p.value(eps,.4,0)-p.value(-eps,.4,0))/2/eps],near(s.g,(p.value(eps,.4,0)-p.value(-eps,.4,0))/2/eps,1e-3))}
 {const a=[1,2,6],m=3,sd=Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/3);t('page x: normalized 6 and 2',[(6-m)/sd,(2-m)/sd,sd],near((6-m)/sd,1.39,.01)&&near((2-m)/sd,-.46,.01)&&near(sd,2.16,.005))}
+// ---- clip 2 exercise: the order on the slide (critic first, then the advantage) also learns, and the check accepts it ----
+{const L=labs.online;let s=L.starter;for(const[f,q]of L.solution)s=s.replace(f,()=>q);const o=s.replace('    V[s] += lr_v * adv\n','    V[s] += lr_v * adv\n    adv = r + gamma * V[s2] * (not done) - V[s]\n'),b=spawnSync('python3',['-c',o+'\n'+L.check],{encoding:'utf8',env:{...process.env,OPENBLAS_NUM_THREADS:'1'}}),m=+(b.stdout.match(/last 10: ([\d.]+)/)?.[1]??99);
+t('page 2: the order on the slide passes the exercise and gets close to 8 moves',m,o!==s&&b.status===0&&m<9.5)}
 process.exit(ok?0:1);

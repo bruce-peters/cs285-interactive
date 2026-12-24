@@ -1,11 +1,11 @@
 // Clip 3: online Q-learning with three ways to pick the action. A small prize nearby traps a policy that never tries anything else.
-import {THREE,C,rng,chart} from '../stage.js';import {tiles,bars,ball,ramp} from '../kit.js';import {head,wide} from './l6-pick.js';
+import {THREE,C,rng,chart} from '../stage.js';import {tiles,bars,ball,ramp} from '../kit.js';import {head,wide,moves} from './l6-pick.js';
 import {NX,NZ,PRIZE,MOVES,G,START,rule,Learner} from './l7-explore.sim.js';
 const NM=['right','left','back','front'],f=v=>v.toFixed(2);
 export default function explore(st,ui){
   wide(st);
   const T=tiles(st,{nx:NX,nz:NZ,size:.56}),H=T.all.map(()=>head(st,T.group,C.red,.06)),me=ball(st,[0,0,0],{color:C.ink,r:.1}),B=bars(st,{n:4,x:[2.35,3.75],z:.35,width:.72,depth:.28,height:.95,color:C.red});T.group.position.x=-.75;
-  NM.forEach((n,a)=>st.label(n,[B.x(a),-.08,.72]));st.label('chance of each move here',[3.05,1.2,.35]);
+  moves(st,NM,a=>[B.x(a),-.08,.72],true);st.label('chance of each move here',[3.05,1.2,.35]);
   let L,todo=0,runs=[],acc=0,k=0,rate=0;const reset=(s=1)=>{L=new Learner(rng(s));todo=0;runs=[];acc=0;hist=[]};let hist=[];reset();
   const x=p=>p.k==='eps'?+p.e:+p.t;
   const one=p=>{const t0=L.t,r=L.go(p.k,x(p),+p.a);acc+=r.r;if(L.t===0){runs.push(acc);acc=0;if(runs.length%5===0)hist.push([L.steps,mean()])}};
