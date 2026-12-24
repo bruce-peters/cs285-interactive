@@ -29,4 +29,4 @@ export default function rates(st,ui){
       tex:String.raw`\text{collect }${cur.M}\ \to\ ${+(cur.M*cur.K).toFixed(2)}\times\Big\{\phi\leftarrow\phi-\alpha\,\nabla_\phi\tfrac12\big(Q_\phi-y\big)^2\Big\},\quad\phi'\leftarrow\phi\text{ every }${cur.N}`}},
     plotLabel:'Share of tiles solved against robot steps',
     plot(svg){const m=Math.max(300,hist.at(-1)[0],prev?.pts.at(-1)[0]??0);chart(svg,{x:[0,m],y:[0,100],xl:'robot steps',yl:'% of tiles solved',series:[...(prev?[{pts:prev.pts,color:'light-dark(#8b8b86,#9a9a94)',label:'last run'}]:[]),{pts:hist,color:'var(--red)',label:'this run'}]})}}}
-rates.view={eye:[-1.2,6.2,6.6],look:[.1,.1,.35]};
+rates.view={eye:[-1.2,6.2,7.1],look:[.1,.1,.85]};

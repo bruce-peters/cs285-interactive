@@ -64,63 +64,55 @@ assert np.abs(S_.std(0) - sd_).max() < 0.3 * sd_.max() + 0.02, "The spread of th
 wrong:[[['buffer.pop(0)','buffer.pop()']],[['for i in rng.integers(len(buffer), size=batch):','for i in range(max(0, len(buffer) - batch), len(buffer)):']],[['* feats(s) / batch','* feats(s)']],[[' * (1 - done)','']]],
 after:'Read the last column. With only the last step, or a short buffer, working on the right ruins what the network knew about the left. The big buffer still holds the old steps, so the left stays right.'},
 
-target:{title:'Two ways to update a target network',
-task:'Write `update_target`. In "hard" mode, copy $\\phi$ into $\\phi\'$ on every `N`th step and otherwise leave $\\phi\'$ alone. In "polyak" mode, set $\\phi\'\\leftarrow\\tau\\phi\'+(1-\\tau)\\phi$ on every step.',
-hint:['Both modes return the new saved weights. In hard mode most calls return the old ones.','step % N == 0 is True on every Nth step. If you return w itself, both names point to one array and the copy moves with every later update.','if mode == "hard": return w.copy() if step % N == 0 else w_saved. Otherwise return tau * w_saved + (1 - tau) * w.'],
+target:{title:'How old is the target?',
+task:'Write the update inside `follow`. `phi[t]` is the current weight after step $t$, one number per step. Fill in the target weight for every step. In "hard" mode it copies `phi[t]` whenever $t$ is a multiple of `N`, and holds its value otherwise. In "polyak" mode it blends: $\\phi\'\\leftarrow\\tau\\phi\'+(1-\\tau)\\phi$. The test then feeds in a clock, so that clock minus target is the age of the target.',
+hint:['Hard mode is sample and hold. Polyak mode is a low-pass filter, like the one you put on a noisy sensor.','Each step needs only phi[t] and target[t - 1]. In hard mode, t % N == 0 is True on every Nth step.','if mode == "hard": target[t] = phi[t] if t % N == 0 else target[t - 1]. Otherwise target[t] = tau * target[t - 1] + (1 - tau) * phi[t].'],
 starter:r`import numpy as np
-import lab8
-from lab8 import feats, GAMMA
 
-def update_target(w, w_saved, step, mode, N=None, tau=None):
-    """w: current weights. w_saved: the target network's weights. step counts from 1.
-    Return the weights the target network should have after this step."""
-    # TODO
-    return w_saved
+def follow(phi, mode, N=None, tau=None):
+    """phi: (T,) the current weight after each step.
+    Return the target weight after each step, also (T,)."""
+    target = np.zeros(len(phi))
+    target[0] = phi[0]
+    for t in range(1, len(phi)):
+        # TODO: "hard" copies phi[t] on every Nth step.
+        # "polyak" blends in a little of phi[t] on every step.
+        target[t] = target[t - 1]
+    return target
 
-def train(mode, **settings):
-    rng = np.random.default_rng(0)
-    w, w_saved, error_early, biggest_jump = np.zeros((2, 7)), np.zeros((2, 7)), None, 0
-    for step in range(1, 1501):
-        s, a = rng.uniform(-1, 1, 16), rng.integers(2, size=16)
-        s2, X = lab8.move(s, a), feats(s)
-        y = lab8.reward(s2) + GAMMA * (feats(s2) @ w_saved.T).max(1)      # targets use the saved weights
-        e = (X * w[a]).sum(1) - y
-        np.add.at(w, a, -0.3 * e[:, None] * X / 16)                       # w changes in place
-        before = (feats(0.5) @ w_saved.T).max()
-        w_saved = update_target(w, w_saved, step, mode, **settings)
-        biggest_jump = max(biggest_jump, abs((feats(0.5) @ w_saved.T).max() - before))
-        if step == 200:
-            error_early = lab8.error(w)
-    return error_early, lab8.error(w), biggest_jump
-
-print("                error at step 200   at step 1500   biggest jump of a target")
-for mode, settings in [("hard", dict(N=1)), ("hard", dict(N=100)), ("hard", dict(N=500)),
-                       ("polyak", dict(tau=0.9)), ("polyak", dict(tau=0.99)), ("polyak", dict(tau=0.998))]:
-    early, late, jump = train(mode, **settings)
-    print(f"{mode:6s} {str(settings):15s} {early:8.2f} {late:16.2f} {jump:15.2f}")
+T = 10000
+# a "weight" that is simply the step number, and one that learns and jitters
+clock = np.arange(T, dtype=float)
+rng = np.random.default_rng(0)
+weight = 1 - np.exp(-clock / 2000) + 0.1 * rng.normal(size=T)
+print("                   age of the target, in steps     biggest jump")
+print("                   newest   average   oldest       in one step")
+for mode, settings in [("hard", dict(N=1)), ("hard", dict(N=1000)),
+                       ("polyak", dict(tau=0.99)), ("polyak", dict(tau=0.998)), ("polyak", dict(tau=0.999))]:
+    age = (clock - follow(clock, mode, **settings))[8000:]
+    jump = np.abs(np.diff(follow(weight, mode, **settings)[8000:])).max()
+    print(f"{mode:6s} {str(settings):14s} {age.min():4.0f} {age.mean():9.0f} {age.max():8.0f} {jump:16.4f}")
 `,
-solution:[[r`    # TODO
-    return w_saved`,r`    if mode == "hard":
-        return w.copy() if step % N == 0 else w_saved
-    return tau * w_saved + (1 - tau) * w`]],
+solution:[['        # TODO: "hard" copies phi[t] on every Nth step.\n        # "polyak" blends in a little of phi[t] on every step.\n        target[t] = target[t - 1]','        if mode == "hard":\n            target[t] = phi[t] if t % N == 0 else target[t - 1]\n        else:\n            target[t] = tau * target[t - 1] + (1 - tau) * phi[t]']],
 check:r`
 import numpy as np
-g_ = np.random.default_rng(5); a_, b_ = g_.normal(size=(2, 7)), g_.normal(size=(2, 7))
-for k_ in (1, 9, 11):
-    assert np.allclose(update_target(a_, b_, k_, "hard", N=10), b_), f"With N=10, step {k_} should leave the saved weights unchanged."
-for k_ in (10, 20):
-    assert np.allclose(update_target(a_, b_, k_, "hard", N=10), a_), f"With N=10, step {k_} should copy the current weights."
-c_ = a_.copy(); s_ = update_target(c_, b_, 10, "hard", N=10); c_ += 1
-assert np.allclose(s_, a_), "The saved weights changed when w changed. You returned the same array, not a copy."
-p_ = update_target(a_, b_, 3, "polyak", tau=0.9)
-assert not np.allclose(p_, 0.1 * b_ + 0.9 * a_), "tau is swapped. With tau = 0.9 the saved weights should keep 90% of themselves."
-assert np.allclose(p_, 0.9 * b_ + 0.1 * a_), "Polyak should give tau * w_saved + (1 - tau) * w on every step."
-x_ = np.zeros(1)
-for k_ in range(1, 101): x_ = update_target(np.ones(1), x_, k_, "polyak", tau=0.99)
-assert abs(x_[0] - (1 - 0.99 ** 100)) < 1e-6, "After 100 Polyak steps toward 1 with tau = 0.99, the saved weight should be 0.634."
+g_ = np.random.default_rng(5); p_ = g_.normal(size=40)
+h_ = np.asarray(follow(p_, "hard", N=10), float)
+assert h_.shape == (40,), f"Return one target per step, shape (40,). Yours has shape {h_.shape}."
+assert np.allclose(h_[:10], p_[0]), "With N=10 the target should stay at phi[0] until step 10."
+assert not np.allclose(h_[10:20], p_[9]), "At step 10 the target should copy phi[10], the newest weight. Yours copied phi[9]."
+assert np.isclose(h_[10], p_[10]), "With N=10, step 10 should copy the current weight phi[10]."
+assert np.allclose(h_[11:20], p_[10]), "Between copies the target should hold still. Yours changes after step 10."
+assert np.allclose(h_, p_[np.arange(40) // 10 * 10]), "Hard mode should copy again at steps 20 and 30."
+k_ = np.asarray(follow(p_, "polyak", tau=0.9), float); want_ = [p_[0]]; swap_ = [p_[0]]; late_ = [p_[0]]
+for t_ in range(1, 40):
+    want_.append(0.9 * want_[-1] + 0.1 * p_[t_]); swap_.append(0.1 * swap_[-1] + 0.9 * p_[t_]); late_.append(0.9 * late_[-1] + 0.1 * p_[t_ - 1])
+assert not np.allclose(k_, swap_), "tau is swapped. With tau = 0.9 the target should keep 90% of its old value on each step."
+assert not np.allclose(k_, late_), "You blend in phi[t - 1]. The target should see the newest weight, phi[t]."
+assert np.allclose(k_, want_), "Polyak mode should give tau * (old target) + (1 - tau) * phi[t] on every step."
 `,
-wrong:[[['return w.copy() if','return w if']],[['tau * w_saved + (1 - tau) * w','(1 - tau) * w_saved + tau * w']],[['step % N == 0','step >= N']]],
-after:'A short lag learns fast, a long one is slow. At a similar lag, Polyak never moves a target by much in one step, while hard copies jump. Careful with other people\'s code: many write target += tau * (w - target) with tau = 0.005. Their tau is 1 minus the tau used here.'},
+wrong:[[['t % N == 0','t >= N']],[['tau * target[t - 1] + (1 - tau) * phi[t]','(1 - tau) * target[t - 1] + tau * phi[t]']],[['target[t] = phi[t] if','target[t] = phi[t - 1] if']],[['tau * target[t - 1] + (1 - tau) * phi[t]','tau * target[0] + (1 - tau) * phi[t]']]],
+after:'A hard copy is anywhere from 0 to N − 1 steps old, and it jumps. Polyak is always about 1 / (1 − tau) steps old, and it glides. For the same average age, tau = 0.998 matches N = 1,000. In your own training code, copy the numbers and not only the name: after target = phi, both names point to the same NumPy array, and the lag is gone.'},
 
 rates:{title:'One loop for online, DQN and fitted Q-iteration',
 task:'Write `q_loop`. In each round, collect `M` robot steps, then take `K * M` gradient steps. Copy the target after every `N` gradient steps, counted over the whole run. The three famous algorithms are then three settings of this loop.',
@@ -183,103 +175,136 @@ for rounds_, M_, K_, N_, why_ in [(3, 1, 1, 1, "Online Q-learning should read CG
 wrong:[[['    count = 0\n    for _ in range(rounds):\n','    for _ in range(rounds):\n        count = 0\n']],[['range(K * M)','range(K)']],[['            if count % N == 0:\n                agent.copy_target()','        agent.copy_target()']]],
 after:'More gradient steps per robot step save robot time and cost computing. Online Q-learning learns too, but it uses each robot step once and throws it away. In this small table nothing overfits. A real network can, if K is large and the buffer small.'},
 
-double:{title:'The double Q-learning target',
-task:'Write `double_target` for a batch: $y=r+\\gamma Q_{\\phi\'}\\big(s\',\\arg\\max_{a\'}Q_\\phi(s\',a\')\\big)$. The current network picks the action. The saved network says what it is worth. If the episode ended, $y$ is only the reward.',
-hint:['Two lookups in two different tables: first an index per row, then a value per row.','best = q_now.argmax(axis=1) gives one action per row. To read one entry per row use q_saved[np.arange(len(r)), best].','return r + gamma * (1 - done) * q_saved[np.arange(len(r)), q_now.argmax(1)]'],
+double:{title:'Two tables, so that luck does not count twice',
+task:'Write `double_q_step`, the original double Q-learning with two tables. Flip a coin to choose which table to change. That table picks the best next action, the <b>other</b> table says what it is worth: $Q_A(s,a)\\leftarrow r+\\gamma Q_B\\big(s\',\\arg\\max_{a\'}Q_A(s\',a\')\\big)$, or the same with A and B swapped. Move the entry a fraction `ALPHA` toward that target. If the episode ended, the target is only the reward.',
+hint:['Write the case where QA changes first. The other case is the same code with the two names swapped.','After the coin flip you can swap the names: QA, QB = QB, QA. The rest then only has to handle QA. Assigning to QA[s, a] changes the table itself.','best = QA[s2].argmax(). The target is r if done, else r + GAMMA * QB[s2, best]. Then QA[s, a] += ALPHA * (target - QA[s, a]).'],
 starter:r`import numpy as np
+ALPHA, GAMMA = 0.1, 0.9
 
-def standard_target(r, done, q_now, q_saved, gamma):
-    return r + gamma * (1 - done) * q_saved.max(axis=1)
+def single_q_step(QA, QB, s, a, r, s2, done, rng):
+    """Ordinary Q-learning. It uses only one table."""
+    future = 0 if done else GAMMA * QA[s2].max()
+    QA[s, a] += ALPHA * (r + future - QA[s, a])
 
-def double_target(r, done, q_now, q_saved, gamma):
-    """r, done: (B,). q_now, q_saved: (B, actions), both networks' values at the next states. Return (B,)."""
-    # TODO: pick with q_now, look up the value in q_saved
-    return np.zeros(len(r))
+def double_q_step(QA, QB, s, a, r, s2, done, rng):
+    """QA, QB: (states, actions). Change one entry of ONE table, in place."""
+    # TODO: flip a coin with rng.random(). One table picks, the other judges.
+    pass
 
-# 20,000 next states with 10 actions. Every action is truly worth 5. Both networks are off by about 1.
-rng = np.random.default_rng(0)
-B, gamma = 20000, 0.9
-r, done = np.ones(B), np.zeros(B)
-print(f"true target: {1 + gamma * 5:.2f}")
-for alike in [0.0, 0.5, 0.9]:
-    shared = rng.normal(size=(B, 10))
-    noise = lambda: np.sqrt(alike) * shared + np.sqrt(1 - alike) * rng.normal(size=(B, 10))
-    q_now, q_saved = 5 + noise(), 5 + noise()
-    print(f"errors {alike:.0%} alike   standard: {standard_target(r, done, q_now, q_saved, gamma).mean():.2f}"
-          f"   double: {double_target(r, done, q_now, q_saved, gamma).mean():.2f}")
+# State 0: go to the feeder (action 0, always worth 0) or to a messy bin (action 1).
+# State 1: the bin, with 10 possible grasps. Each is worth -0.1 on average,
+# but single results vary a lot. So the feeder is right.
+# With 10% random moves, a good learner goes to the bin on 5% of its trips.
+def train(q_step, seed, trips=300):
+    rng, QA, QB, to_bin = np.random.default_rng(seed), np.zeros((2, 10)), np.zeros((2, 10)), []
+    for _ in range(trips):
+        q = (QA + QB)[0, :2]
+        go = int(rng.integers(2)) if rng.random() < 0.1 or q[0] == q[1] else int(q.argmax())
+        q_step(QA, QB, 0, go, 0.0, 1, go == 0, rng)
+        if go:
+            grasp = int(rng.integers(10)) if rng.random() < 0.1 else int((QA + QB)[1].argmax())
+            q_step(QA, QB, 1, grasp, rng.normal(-0.1, 1.0), 0, True, rng)
+        to_bin.append(go)
+    return to_bin
+
+print("share of trips to the bin, average of 60 robots")
+for name, q_step in [("one table", single_q_step), ("two tables", double_q_step)]:
+    share = np.mean([train(q_step, seed) for seed in range(60)], axis=0)
+    print(f"  {name:11s} trips 1 to 100: {share[:100].mean():4.0%}    trips 201 to 300: {share[200:].mean():4.0%}")
 `,
-solution:[[r`    # TODO: pick with q_now, look up the value in q_saved
-    return np.zeros(len(r))`,r`    best = q_now.argmax(axis=1)
-    return r + gamma * (1 - done) * q_saved[np.arange(len(r)), best]`]],
+solution:[['    # TODO: flip a coin with rng.random(). One table picks, the other judges.\n    pass\n','    if rng.random() < 0.5:\n        QA, QB = QB, QA\n    best = QA[s2].argmax()\n    target = r if done else r + GAMMA * QB[s2, best]\n    QA[s, a] += ALPHA * (target - QA[s, a])\n']],
 check:r`
 import numpy as np
-r_, d_ = np.array([1.0, 2.0]), np.array([0.0, 0.0]); now_, sav_ = np.array([[1.0, 9.0, 0.0], [4.0, 0.0, 3.0]]), np.array([[5.0, 2.0, 7.0], [1.0, 8.0, 6.0]])
-y_ = np.asarray(double_target(r_, d_, now_, sav_, 0.5), float)
-assert y_.shape == (2,), f"Return one number per transition, shape (2,). Yours has shape {y_.shape}."
-assert not np.allclose(y_, [4.5, 6.0]), "That is the standard target. The action has to come from the current network."
-assert not np.allclose(y_, [5.5, 4.0]) and not np.allclose(y_, [1.0, 3.5]), "The value comes from the wrong network. The current one only picks. The saved one gives the value."
-assert np.allclose(y_, [2.0, 2.5]), f"For the small test the answer is [2.0, 2.5], yours is {y_}."
-y_ = np.asarray(double_target(r_, np.array([1.0, 0.0]), now_, sav_, 0.5), float)
-assert np.allclose(y_, [1.0, 2.5]), "When done is 1 the target should be only the reward."
-g_ = np.random.default_rng(1); a_, b_ = g_.normal(size=(50, 6)), g_.normal(size=(50, 6)); q_, e_ = g_.normal(size=50), g_.integers(2, size=50)
-assert np.allclose(double_target(q_, e_, a_, b_, 0.97), [q_[i] + 0.97 * (1 - e_[i]) * b_[i, a_[i].argmax()] for i in range(50)]), "Wrong on a random batch."
+g_ = np.random.default_rng(2); T_ = [np.array([[1.0, 2.0, 3.0], [5.0, 0.0, 1.0]]), np.array([[4.0, 0.6, 2.0], [2.0, 9.0, 4.0]])]
+def try_(tables, r, done):
+    new_ = [t.copy() for t in tables]; double_q_step(new_[0], new_[1], 0, 1, r, 1, done, g_)
+    ch_ = [np.abs(n - t) > 1e-12 for n, t in zip(new_, tables)]
+    assert ch_[0].any() or ch_[1].any(), "Nothing changed. Write into the table itself: QA[s, a] += ..."
+    assert not (ch_[0].any() and ch_[1].any()), "Both tables changed. Flip a coin and change only one of them."
+    i_ = int(ch_[1].any()); assert ch_[i_].sum() == 1 and ch_[i_][0, 1], "Only the entry for the state and action that were tried, [s, a], should change."
+    return i_, (new_[i_][0, 1] - tables[i_][0, 1]) / ALPHA + tables[i_][0, 1]
+who_ = []
+for _ in range(80):          # A picks action 0 and B says 2. B picks action 1 and A says 0.
+    i_, y_ = try_(T_, 1.0, False); who_.append(i_); n_ = "AB"[i_]; own_, other_ = T_[i_][1], T_[1 - i_][1]
+    assert not np.isclose(y_, 1 + GAMMA * own_.max()), f"Table {n_} picks the action and also says what it is worth. That is ordinary Q-learning. Read the value from the other table."
+    assert not np.isclose(y_, 1 + GAMMA * other_.max()), f"You change table {n_}, so table {n_} has to pick the action. Here the other table both picks and judges."
+    old_, goal_ = T_[i_][0, 1], 1 + GAMMA * other_[own_.argmax()]
+    assert goal_ == 1 or not np.isclose(y_, 1 + other_[own_.argmax()]), "The value of the next state is not discounted. Multiply it by GAMMA."
+    assert np.isclose(y_, goal_), f"In the test, table {n_} holds {old_:g} and the target is {goal_:g}. With ALPHA = {ALPHA} the entry should become {old_ + ALPHA * (goal_ - old_):g}. Yours became {old_ + ALPHA * (y_ - old_):g}."
+assert 15 < who_.count(0) < 65, f"In 80 calls table A changed {who_.count(0)} times. Each table should get about half of the updates."
+for _ in range(20):
+    assert np.isclose(try_(T_, 0.7, True)[1], 0.7), "When done is True there is no next state, so the target is only the reward."
+for _ in range(60):
+    R_ = [g_.normal(size=(2, 6)), g_.normal(size=(2, 6))]; i_, y_ = try_(R_, 0.3, False)
+    assert np.isclose(y_, 0.3 + GAMMA * R_[1 - i_][1, R_[i_][1].argmax()]), "Wrong on random tables. The table that changes picks the action, and the target uses exactly what the other table says about it."
 `,
-wrong:[[['best = q_now.argmax(axis=1)','best = q_saved.argmax(axis=1)']],[['q_saved[np.arange(len(r)), best]','q_now[np.arange(len(r)), best]']],[['gamma * (1 - done) * q_saved[np','gamma * q_saved[np']]],
-after:'With unrelated errors the double target is right on average. As the two networks get more alike, it drifts back toward the standard one. A target network is an older copy of the same network, so in practice you get part of the fix.'},
+wrong:[[['QB[s2, best]','QA[s2, best]']],[['best = QA[s2].argmax()','best = QB[s2].argmax()']],[['    if rng.random() < 0.5:\n        QA, QB = QB, QA\n','']],[['target = r if done else r + GAMMA','target = r + GAMMA']],[['QA[s, a] += ALPHA * (target - QA[s, a])','QA[s, a] += ALPHA * (target - QA[s, a]); QB[s, a] += ALPHA * (target - QB[s, a])']]],
+after:'With one table, a few lucky grasps make the bin look better than the feeder, and the robot keeps going back to it. With two tables, the luck of one is not shared by the other. A deep network has millions of weights, so nobody wants to train two from scratch for this. The usual shortcut is to let the target network be the judge.'},
 
-cem:{title:'Maximize Q with the cross-entropy method',
-task:'Write `cem`. Each round: draw `n` actions from a Gaussian, clip them to the limits, score them with `q`, keep the best `n_elite`, and set the new mean and standard deviation from those. Return the mean after every round.',
-hint:['You need four lines in the loop: sample, score, keep the best, refit.','np.argsort sorts from low to high, so the best ones are the last n_elite indexes. mean(axis=0) and std(axis=0) work on each action number separately.','A = np.clip(mean + std * rng.normal(size=(n, len(low))), low, high); elite = A[np.argsort(q(A))[-n_elite:]]; mean, std = elite.mean(0), elite.std(0) + 0.01'],
+actor:{title:'Train an actor to climb Q',
+task:'Write `actor_step`, step 5 of DDPG. The actor is $\\mu_\\theta(s)=\\theta\\,f(s)$: a small matrix times three features of the state. For each state in the batch, look up the slope $dQ/da$ at the action the actor chooses now. Then use the chain rule: the gradient for $\\theta$ is the outer product of that slope and $f(s)$. Average over the batch, and step <b>uphill</b>.',
+hint:['Go state by state: action, slope at that action, gradient for theta.','theta has shape (2, 3), the slope has shape (2,), and features(s) has shape (3,). np.outer(slope, features(s)) has the shape of theta.','Start with grad = np.zeros_like(theta). In the loop: a = theta @ features(s), then grad += np.outer(dq_da(s, a), features(s)) / len(states). At the end return theta + BETA * grad.'],
 starter:r`import numpy as np
 import lab
+BETA = 0.1
 
-LOW, HIGH = np.array([-1.6, -0.9, -1.5, 0.0]), np.array([1.6, 0.9, 1.5, 1.0])     # x, z, yaw, finger opening
-BEST = np.array([0.9, -0.3, 0.6, 0.35])
+# A part lies somewhere on a belt, s from -1 to 1.
+# The action is where to grasp: x and z on the table.
+def best_grasp(s):
+    return np.array([1.5 * s, 0.7 - 1.1 * s**2])
 
-def q(A):
-    """A toy critic: (n, 4) actions in, (n,) values out. One good grasp, worth 1."""
-    return np.exp(-0.5 * (((np.atleast_2d(A) - BEST) / [0.35, 0.25, 0.4, 0.2]) ** 2).sum(1))
+def q(s, a):
+    """A toy critic that is already trained. The best grasp is worth 1."""
+    return float(np.exp(-0.5 * np.sum((a - best_grasp(s)) ** 2) / 0.6**2))
 
-def cem(q, low, high, rounds, n, n_elite, rng):
-    """Return the mean after each round, shape (rounds, number of action numbers)."""
-    mean, std = (low + high) / 2, (high - low) / 2
-    history = []
-    for _ in range(rounds):
-        # TODO: sample n actions, clip, score, keep the n_elite best, refit mean and std (add 0.01 to std)
-        history.append(mean)
-    return np.array(history)
+def dq_da(s, a):
+    """How q changes when each action number goes up a little, shape (2,)."""
+    return -(a - best_grasp(s)) / 0.6**2 * q(s, a)
+
+def features(s):
+    return np.array([1.0, s, s**2])
+
+def actor_step(theta, states):
+    """theta: (2, 3). The action in state s is theta @ features(s).
+    Return the new theta."""
+    # TODO: average the gradient over the states, then step uphill by BETA
+    return theta
 
 rng = np.random.default_rng(0)
-random_best = [q(rng.uniform(LOW, HIGH, size=(256, 4))).max() for _ in range(100)]
-cem_best = [q(cem(q, LOW, HIGH, 4, 64, 6, rng)[-1])[0] for _ in range(100)]
-print(f"value of the chosen grasp with 256 calls to q.  random: {np.mean(random_best):.2f}   CEM: {np.mean(cem_best):.2f}")
-path = cem(q, LOW, HIGH, 5, 64, 6, rng)
-print("mean after each round:\n", path.round(2))
-lab.show(np.vstack([[0, 0], path[:, :2]]), "red")      # how the aim moves over the table
+belt = np.linspace(-1, 1, 41)
+score = lambda theta: np.mean([q(s, theta @ features(s)) for s in belt])
+search = np.mean([max(q(s, a) for a in rng.uniform([-1.9, -1.2], [1.9, 1.2], size=(16, 2))) for s in belt])
+print(f"best of 16 random grasps: average q {search:.2f}, 16 calls to the critic per decision")
+theta = np.zeros((2, 3))
+for step in range(501):
+    if step in (0, 10, 50, 500):
+        print(f"actor after {step:3d} steps:    average q {score(theta):.2f}, no calls to the critic")
+    theta = actor_step(theta, rng.uniform(-1, 1, size=8))
+lab.show(np.array([best_grasp(s) for s in belt]), "black")   # the best grasps
+lab.show(np.array([theta @ features(s) for s in belt]), "red")   # what the actor does
 `,
-solution:[[r`        # TODO: sample n actions, clip, score, keep the n_elite best, refit mean and std (add 0.01 to std)
-`,r`        A = np.clip(mean + std * rng.normal(size=(n, len(low))), low, high)
-        elite = A[np.argsort(q(A))[-n_elite:]]
-        mean, std = elite.mean(axis=0), elite.std(axis=0) + 0.01
-`]],
+solution:[['    # TODO: average the gradient over the states, then step uphill by BETA\n    return theta','    grad = np.zeros_like(theta)\n    for s in states:\n        a = theta @ features(s)\n        grad += np.outer(dq_da(s, a), features(s)) / len(states)\n    return theta + BETA * grad']],
 check:r`
 import numpy as np
-lo_, hi_ = np.array([-2.0, 0.0, -1.0]), np.array([2.0, 3.0, 1.0]); c_ = np.array([-1.1, 2.2, 0.4]); seen_ = []
-def f_(A):
-    A = np.atleast_2d(A); seen_.append(A.copy()); return -((A - c_) ** 2).sum(1)
-h_ = np.asarray(cem(f_, lo_, hi_, 6, 80, 8, np.random.default_rng(0)))
-assert h_.shape == (6, 3), f"Return one mean per round, shape (6, 3). Yours has shape {h_.shape}."
-assert len(seen_) == 6 and all(len(x) == 80 for x in seen_), "Call q once per round, on all n actions together."
-assert all((x >= lo_ - 1e-9).all() and (x <= hi_ + 1e-9).all() for x in seen_), "Some actions are outside the limits. Clip them before scoring."
-assert np.linalg.norm(h_[-1] - c_) < 0.3, "The mean does not end near the best action. Are you keeping the highest scores?"
-s0_, s2_ = seen_[0].std(0), seen_[3].std(0)
-assert (s2_ < 0.5 * s0_).all(), "The samples should get closer together each round. Is the standard deviation refitted from the elites?"
-for k_ in range(5):
-    e_ = seen_[k_][np.argsort(-((seen_[k_] - c_) ** 2).sum(1))[-8:]]
-    assert np.allclose(h_[k_], e_.mean(0)), "The mean after a round should be the average of that round's n_elite best actions."
+g_ = np.random.default_rng(4); th_ = g_.normal(size=(2, 3)) * 0.4; S_ = g_.uniform(-1, 1, 6)
+q_ = lambda s, a: np.exp(-0.5 * ((a[0] - 1.5 * s) ** 2 + (a[1] - 0.7 + 1.1 * s**2) ** 2) / 0.36)
+J_ = lambda T: np.mean([q_(s, T @ np.array([1.0, s, s**2])) for s in S_])
+num_ = np.zeros((2, 3))
+for i_ in range(2):
+    for j_ in range(3):
+        e_ = np.zeros((2, 3)); e_[i_, j_] = 1e-5; num_[i_, j_] = (J_(th_ + e_) - J_(th_ - e_)) / 2e-5
+in_ = th_.copy(); new_ = actor_step(in_, S_.copy()); assert new_ is not None, "Return the new theta."
+new_ = np.asarray(new_, float); assert new_.shape == (2, 3), f"theta should keep its shape (2, 3). Yours has shape {new_.shape}."
+d_ = (new_ - th_) / 0.1
+assert not np.allclose(d_, 0), "theta did not change."
+assert not np.allclose(d_, -num_, atol=1e-5), "The step goes downhill. The actor wants more Q, so add the gradient."
+assert not np.allclose(d_, 6 * num_, atol=1e-5), "The step is as many times too large as there are states. Average over the batch."
+one_ = lambda s, a: np.outer(-(a - np.array([1.5 * s, 0.7 - 1.1 * s**2])) / 0.36 * q_(s, a), [1.0, s, s**2])
+assert not np.allclose(d_, np.mean([one_(s, np.zeros(2)) for s in S_], 0), atol=1e-5), "The slope has to be taken at the action that the actor chooses now, theta @ features(s)."
+assert np.allclose(d_, num_, atol=1e-5), "The step does not match a numerical gradient of the average Q. For each state: slope at the actor's own action, outer product with features(s), then the average."
 `,
-wrong:[[['[-n_elite:]','[:n_elite]']],[['mean, std = elite.mean(axis=0), elite.std(axis=0) + 0.01','mean = elite.mean(axis=0)']],[['np.clip(mean + std * rng.normal(size=(n, len(low))), low, high)','mean + std * rng.normal(size=(n, len(low)))']],[['elite = A[np.argsort(q(A))[-n_elite:]]','elite = A[[q(A).argmax()] * n_elite]']]],
-after:'Same number of calls to the critic, better grasp. CEM spends most of its samples where the first round looked good. That is also its risk: if the first round misses a narrow peak, later rounds never go back.'},
+wrong:[[['theta + BETA * grad','theta - BETA * grad']],[[' / len(states)\n','\n']],[['a = theta @ features(s)','a = np.zeros(2)']],[['    for s in states:\n','    for s in states[:1]:\n']]],
+after:'The search pays for 16 critic calls in every state, every time. The actor pays during training, and then answers with one pass of its own. The red path lies on the black one here because this critic has one hill per state and is never wrong. With two hills the actor climbs the nearer one, and with a wrong critic it climbs the mistake.'},
 
 huber:{title:'Huber loss: limit what one bad sample can do',
 task:'Write `huber`. It returns the loss and its derivative. For $|x|\\le\\delta$ the loss is $x^2/2$. Beyond that it is the straight line $\\delta|x|-\\delta^2/2$, which meets the curve with the same value and slope.',
@@ -364,7 +389,7 @@ E_ = np.array([False, True, False, False]); y_ = np.asarray(n_step_targets(R_, E
 assert np.isclose(y_[0], 1 + 0.5 * 2), "Step 1 ended the episode. The target for step 0 should stop there, with no guess and no rewards from the next episode."
 g_ = np.random.default_rng(0)
 for n_ in (1, 3, 5, 50):
-    T_ = 30; r_, d_, m_ = g_.normal(size=T_), g_.random(T_) < 0.15, g_.normal(size=T_); want_ = []
+    T_ = 30; r_, d_, m_ = g_.normal(size=T_), g_.random(T_) < 0.15, g_.normal(size=T_); want_ = []; d_[-1] = False
     for t_ in range(T_):
         e_ = min(t_ + n_, T_); hit_ = np.flatnonzero(d_[t_:e_]); e_ = t_ + hit_[0] + 1 if len(hit_) else e_
         want_.append((0.9 ** np.arange(e_ - t_) * r_[t_:e_]).sum() + (0 if len(hit_) else 0.9 ** (e_ - t_) * m_[e_ - 1]))

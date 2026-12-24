@@ -15,3 +15,5 @@ export class Run{
   // average and worst error over the last 1,000 steps so far
   late(){const z=this.err.slice(-50).map(e=>e[1]);return{avg:z.reduce((a,b)=>a+b,0)/z.length,peak:Math.max(...z)}}
   finish(){while(this.t<T)this.step();return this}}
+// one whole run, for the claims test
+export function trial(rng,p){const r=new Run(rng,p).finish();return{...r.late(),err:r.err,copies:r.copies}}
