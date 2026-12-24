@@ -36,7 +36,7 @@ import numpy as np
 _r = np.random.default_rng(6)
 _T, _Z = globals()["T"], globals()["Z"]
 for _ in range(4):
-    T = _r.dirichlet(np.ones(5), size=5); Z = _r.dirichlet(np.ones(3), size=5); b0 = _r.dirichlet(np.ones(5)); o_ = int(_r.integers(3))
+    T = _r.dirichlet(np.ones(5), size=5); Z = _r.dirichlet(np.ones(5), size=5); b0 = _r.dirichlet(np.ones(5)); o_ = int(_r.integers(5))
     pred = np.array([sum(b0[i] * T[i, j] for i in range(5)) for j in range(5)]); want = pred * Z[:, o_]
     got = np.asarray(update(b0.copy(), o_), float)
     assert got.shape == (5,), "Return one number per spot."
@@ -44,10 +44,13 @@ for _ in range(4):
     assert not np.allclose(got, pred), "You moved the belief, but the reading is not used. Multiply by Z[:, o]."
     w0 = b0 * Z[:, o_]; assert not np.allclose(got, w0 / w0.sum()), "The part moves before you read. Push the belief through T first."
     w1 = (T @ b0) * Z[:, o_]; assert not np.allclose(got, w1 / w1.sum()), "T is used the wrong way round. T[s, s2] goes from s to s2, so sum over the first index."
+    w2 = (b0 * Z[:, o_]) @ T; assert not np.allclose(got, w2 / w2.sum()), "The part moves first and is read after that. Push the belief through T, then use the reading."
+    w3 = pred * Z[o_]; assert not np.allclose(got, w3 / w3.sum()), "Z is used the wrong way round. Z[s, o] starts from the spot s, so the reading picks a column: Z[:, o]."
+    assert not np.allclose(got, Z[:, o_] / Z[:, o_].sum()), "You only use the reading. What you believed before is lost."
     assert np.allclose(got, want / want.sum()), f"For a small random problem the belief should be {np.round(want / want.sum(), 3)}, yours is {np.round(got, 3)}."
 T, Z = _T, _Z
 `,
-wrong:[[['(b @ T) * Z[:, o]','b * Z[:, o]']],[['(b @ T)','(T @ b)']],[['return new / new.sum()','return new']]],
+wrong:[[['Z[:, o]','Z[o]']],[['(b @ T) * Z[:, o]','(b * Z[:, o]) @ T']],[['(b @ T) * Z[:, o]','b * Z[:, o]']],[['(b @ T)','(T @ b)']],[['return new / new.sum()','return new']]],
 after:'The reading alone is right half the time. The belief does much better with the same readings, because it adds up what all of them say. A policy that gets this belief as its input is back in an ordinary MDP: the belief is the state.'},
 
 prefs:{title:'Learn a reward from comparisons',task:'Write `bt_grad`, the gradient of the average log-likelihood of the Bradley-Terry model. The reward is $r_\\psi(a)=\\psi^\\top f(a)$, and a person prefers $a_1$ over $a_2$ with chance $\\sigma(r_\\psi(a_1)-r_\\psi(a_2))$.',
@@ -69,13 +72,13 @@ def people(n, rng):
     return np.where(first[:, None], a, b), np.where(first[:, None], b, a)
 
 rng = np.random.default_rng(0)
-print("what people care about  ", dict(zip(names, true_psi.tolist())))
+print("true psi   ", dict(zip(names, true_psi.tolist())))
 for n in [50, 500, 5000]:
     win, lose = people(n, rng)
     psi = np.zeros(4)
     for step in range(3000):
         psi = psi + 1.0 * bt_grad(psi, win, lose)
-    print(f"learned from {n:5d} pairs", dict(zip(names, np.round(psi, 2).tolist())))
+    print(f"{n:5d} pairs", dict(zip(names, np.round(psi, 2).tolist())))
 `,
 solution:[['    # TODO\n    return np.zeros(4)','    d = win - lose\n    p = 1 / (1 + np.exp(-d @ psi))\n    return ((1 - p)[:, None] * d).mean(0)']],
 check:r`
@@ -92,9 +95,10 @@ for _ in range(3):
     assert not np.allclose(got, want * 30, atol=1e-6), "You summed over the pairs. Take the average."
     d_ = w_ - l_; p_ = 1 / (1 + np.exp(-d_ @ q_))
     assert not np.allclose(got, (p_[:, None] * d_).mean(0), atol=1e-6), "Weight each pair by 1 - p. A pair the model already gets right should hardly count."
+    assert not np.allclose(got, d_.mean(0), atol=1e-6), "Every pair counts the same here. Weight each one by 1 - p, where p is the chance the model gives to what the person chose."
     assert np.allclose(got, want, atol=1e-6), f"Nudging psi gives the gradient {np.round(want, 3)}, yours is {np.round(got, 3)}."
 `,
-wrong:[[['(1 - p)[:, None]','p[:, None]']],[['d = win - lose','d = lose - win']],[['.mean(0)','.sum(0)']]],
+wrong:[[['((1 - p)[:, None] * d)','d']],[['(1 - p)[:, None]','p[:, None]']],[['d = win - lose','d = lose - win']],[['.mean(0)','.sum(0)']]],
 after:'With 50 pairs the numbers are rough, with 5,000 they are close. Only differences count: add 10 points to every answer and no comparison changes. That is why a learned reward has no natural zero, and why RL on it needs a baseline.'},
 
 tokens:{title:'Q-learning over tokens, for a dialogue',task:'A dialogue is one long row of tokens. Some were written by the bot, some by the person. Write `targets`: for token $t$ it is $r_t$ plus the value of what comes next. If the bot writes token $t+1$, that is $\\max_a Q(s_{t+1},a)$. If the person writes it, use the value of the token that is in the data. After the last token there is nothing.',
@@ -133,7 +137,8 @@ for i in range(20000):
         Q[s][a] += (v - Q[s][a]) / count[s][a] ** 0.7
 for s in [(), (0, 3), (0, 4), (0, 3, 0, 4)]:
     best = WORDS[int(np.argmax(Q[s][:3]))]
-    print(" | ".join(WORDS[k] for k in s) or "(start)", "->", dict(zip(WORDS[:3], np.round(Q[s][:3], 2).tolist())), "best:", best)
+    values = ", ".join(f"{w} {v:.2f}" for w, v in zip(WORDS[:3], Q[s][:3]))
+    print(f"{' | '.join(WORDS[k] for k in s) or '(start)'}:  {values}.  Best: {best}")
 `,
 solution:[['    # TODO: add the value of what comes next','    for t in range(len(tokens) - 1):\n        y[t] += q[t + 1].max() if by_bot[t + 1] else q[t + 1, tokens[t + 1]]']],
 check:r`
@@ -151,9 +156,12 @@ for _ in range(5):
     assert not np.allclose(got, allmax), "You take the max everywhere. The bot cannot choose the words of the person, so there use the token from the data."
     assert not np.allclose(got, alld), "Where the bot writes the next token, use the max over its choices."
     assert not np.allclose(got, same), "Look at who writes token t + 1, not token t."
+    swap = r_.copy(); swap[:-1] += [q_[k+1, t_[k+1]] if b_[k+1] else q_[k+1].max() for k in range(L - 1)]
+    assert not np.allclose(got, swap), "The two cases are swapped. The max is for tokens that the bot writes."
+    assert not np.allclose(got[:-1], (want - r_)[:-1]), "The reward of token t is missing. The target is reward plus value of what comes next."
     assert np.allclose(got, want), f"The targets should be {np.round(want, 2)}, yours are {np.round(got, 2)}."
 `,
-wrong:[[['if by_bot[t + 1] else q[t + 1, tokens[t + 1]]','']],[['if by_bot[t + 1]','if by_bot[t]']],[['q[t + 1].max() if by_bot[t + 1] else q[t + 1, tokens[t + 1]]','q[t + 1, tokens[t + 1]]']]],
+wrong:[[['if by_bot[t + 1] else q[t + 1, tokens[t + 1]]','']],[['if by_bot[t + 1]','if by_bot[t]']],[['y[t] += ','y[t] = ']],[['if by_bot[t + 1]','if not by_bot[t + 1]']],[['q[t + 1].max() if by_bot[t + 1] else q[t + 1, tokens[t + 1]]','q[t + 1, tokens[t + 1]]']]],
 after:'At the start, asking is worth more than either tool, although it costs 0.1 and pays nothing by itself. After "it\'s A" the best word is "give A". After two answers that disagree, it falls back on A, which people want more often. (The 0.0 there means that the log never has a third question.) The clumsy bot that wrote the log never had such a plan. Real systems use the same targets with a transformer in place of the table.'},
 
 weights:{title:'Reuse a batch with importance weights',task:'You sampled answers from an old policy and want to take several gradient steps on them. Write `iw_grad`, the gradient of $\\frac1K\\sum_i\\frac{\\pi_\\theta(a_i)}{\\bar\\pi(a_i)}A_i$, where $\\pi_\\theta(a_i)$ is the chance of the <b>whole answer</b>. `grad_logp(theta, a)` gives you the gradient of $\\log\\pi_\\theta(a)$.',
@@ -218,12 +226,14 @@ flip = np.mean([np.exp(o - logp(t1, a)) * d * grad_logp(t1, a) for a, o, d in zi
 raw = np.mean([np.exp(logp(t1, a)) * d * grad_logp(t1, a) for a, d in zip(A_, d_)], 0)
 assert not np.allclose(G, plain), "There is no importance weight yet. The answers came from the old policy, so weight each by new / old probability."
 assert not np.allclose(G, flip), "The weight is upside down. It is new probability over old probability."
+diff = np.mean([(logp(t1, a) - o) * d * grad_logp(t1, a) for a, o, d in zip(A_, o_, d_)], 0)
+assert not np.allclose(G, diff), "New minus old is the log of the weight. Use np.exp on it."
 assert not np.allclose(G, raw), "You weight by the new probability alone. Divide by the old one: subtract old in the exponent."
 for k in range(6):
     i, j = int(_r.integers(V + 1)), int(_r.integers(V)); e = np.zeros_like(t1); e[i, j] = 1e-5
     w = (obj(t1 + e) - obj(t1 - e)) / 2e-5
     assert abs(G[i, j] - w) < 1e-5, f"Nudging theta[{i}, {j}] changes the objective by {w:.4f}, your gradient says {G[i, j]:.4f}. Use the weight of the whole answer, times advantage, times grad_logp, averaged over answers."
 `,
-wrong:[[['w * adv * grad_logp','adv * grad_logp']],[['logp(theta, a) - old','old - logp(theta, a)']],[['g += w * adv','g += w']]],
+wrong:[[['np.exp(logp(theta, a) - old)','(logp(theta, a) - old)']],[['w * adv * grad_logp','adv * grad_logp']],[['logp(theta, a) - old','old - logp(theta, a)']],[['g += w * adv','g += w']]],
 after:'More steps per batch means more progress per sampled answer, and for language models sampling is the slow part. The weights stay honest only while the new policy is near the old one. With long answers the product of many ratios gets wild. That is why PPO clips the ratio, and works with one ratio per token.'},
 };

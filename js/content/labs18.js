@@ -25,7 +25,7 @@ side = np.random.default_rng(7).choice([-0.75, 0.75], size=30)
 for d in [1, 2, 5, 10, 30]:
     x = side[:d]
     got = [log_lik(x, 1000, np.random.default_rng(s)) for s in range(5)]
-    print(f"d={d:2d}   true log p(x) {exact(x):6.2f}   five estimates:", " ".join(f"{g:8.2f}" for g in got))
+    print(f"d={d:2d}   true log p(x) {exact(x):6.2f}   estimates:", " ".join(f"{g:7.2f}" for g in got))
 `,
 solution:[['    # TODO 1: logp = log p(x | z) for every draw, shape (M,)\n    # TODO 2: return the log of the average of exp(logp), without underflow\n    return 0.0','    logp = (-0.5 * ((x - decode(z)) / S) ** 2 - np.log(S * np.sqrt(2 * np.pi))).sum(1)\n    top = logp.max()\n    return top + np.log(np.mean(np.exp(logp - top)))']],
 check:r`
@@ -36,13 +36,16 @@ assert np.isfinite(a), "The result is not a finite number."
 _z = r(1).normal(size=(40000, 1)); _l = (-0.5 * ((0.4 - decode(_z)) / S) ** 2 - np.log(S * np.sqrt(2 * np.pi))).sum(1)
 assert abs(a - _l.mean()) > 1e-6, "You averaged the logs. The likelihood is the average of p(x|z), so average first and take the log after."
 assert abs(a - np.log(np.exp(_l).sum())) > 1e-6, "You summed over the draws. Divide by M to get an average."
+assert abs(a - np.mean(np.exp(_l))) > 1e-6, "This is p(x) itself. Return its log."
+assert abs(a - (np.log(np.mean(np.exp(_l))) - _l.max())) > 1e-6, "One of two things is missing: the constant log(S * sqrt(2 pi)) in logp, or top. If you take top out before exp, add it back at the end."
+assert abs(a - _l.max()) > 1e-6, "This is the score of the single best draw. Average over all draws."
 assert abs(a - exact(np.array([0.4]))) < 0.05, f"For x = 0.4 and many draws, log p(x) should be about {exact(np.array([0.4])):.2f}. You got {a:.2f}. Check the bell curve formula, with log(S * sqrt(2 pi))."
-b = log_lik(np.array([0.4, -0.5]), 40000, r(2)); w = exact(np.array([0.4, -0.5]))
-assert abs(b - w) < 0.1, f"With two waypoints, log p(x) should be about {w:.2f}. You got {b:.2f}. Sum the logs over the waypoints of one draw."
+b = log_lik(np.array([0.7, -0.7]), 40000, r(2)); w = exact(np.array([0.7, -0.7]))
+assert abs(b - w) < 0.05, f"With two waypoints, log p(x) should be about {w:.2f}. You got {b:.2f}. Every waypoint must fit, so sum the logs over the waypoints of one draw (axis 1). Do not average them."
 c = log_lik(np.full(3, 9.0), 1000, r(3))
 assert np.isfinite(c), "For a demo that fits badly, exp(logp) becomes 0 and the log becomes -inf. Subtract the largest logp first."
 `,
-wrong:[[['return top + np.log(np.mean(np.exp(logp - top)))','return logp.mean()']],[['np.mean(np.exp(logp - top))','np.sum(np.exp(logp - top))']],[['return top + np.log(np.mean(np.exp(logp - top)))','return np.log(np.mean(np.exp(logp)))']]],
+wrong:[[[').sum(1)\n    top',').mean(1)\n    top']],[['return top + np.log','return np.log']],[['return top + np.log(np.mean(np.exp(logp - top)))','return logp.mean()']],[['np.mean(np.exp(logp - top))','np.sum(np.exp(logp - top))']],[['return top + np.log(np.mean(np.exp(logp - top)))','return np.log(np.mean(np.exp(logp)))']]],
 after:'With 1 or 2 hidden numbers the five estimates agree with the truth. At 10 they scatter, and at 30 they are far too low, because no draw came close. More draws will not save you. You need draws of z that fit this demo, and finding those is what q(z) is for in the next clip.'},
 
 elbo:{title:'Compute the bound',task:'Write `elbo`, the lower bound $\\mathcal L=\\mathbb E_{z\\sim q}[\\log p(x|z)+\\log p(z)]+\\mathcal H(q)$ for $q=\\mathcal N(\\mu,\\sigma^2)$. The noise `eps` is given, so your samples from $q$ are `mu + sigma * eps`. The entropy of a bell curve is $\\tfrac12\\log(2\\pi e\\,\\sigma^2)$.',
@@ -87,9 +90,12 @@ for x_, m_, s_ in [(1.0, 1.2, 0.3), (0.2, -0.5, 0.8), (1.5, 1.7, 0.15)]:
     assert abs(g - (a + b)) > 1e-6, "The entropy of q is missing."
     assert abs(g - (a + b - h)) > 1e-6, "The entropy has the wrong sign. A wider q should get a bonus."
     assert abs(g - (a + h)) > 1e-6, "log p(z) is missing. The bound uses log p(x|z) + log p(z)."
+    assert abs(g - (b + h)) > 1e-6, "log p(x|z) is missing. Without it the bound does not look at the data."
+    assert abs(g - (a + b + 0.5 * np.log(2 * np.pi * np.e * s_))) > 1e-6, "The entropy needs sigma squared inside the log."
+    assert abs(g - (4000 * (a + b) + h)) > 1e-3, "You summed over the samples. Take their average."
     assert abs(g - (a + b + h)) < 1e-6, f"For x={x_}, mu={m_}, sigma={s_} the bound should be {a + b + h:.3f}, yours is {g:.3f}. Check that z = mu + sigma * eps and that the mean of x is z**2 / 2."
 `,
-wrong:[[['return fit + 0.5','return fit - 0.5']],[[' + log_normal(z, 0, 1))',')']],[['z = mu + sigma * eps','z = eps'],['fit + 0.5 * np.log(2 * np.pi * np.e * sigma ** 2)','fit + 0.5 * np.log(2 * np.pi * np.e)']]],
+wrong:[[['return fit + 0.5','return fit - 0.5']],[['np.e * sigma ** 2)','np.e * sigma)']],[['np.mean(log_normal(x','np.sum(log_normal(x']],[[' + log_normal(z, 0, 1))',')']],[['z = mu + sigma * eps','z = eps'],['fit + 0.5 * np.log(2 * np.pi * np.e * sigma ** 2)','fit + 0.5 * np.log(2 * np.pi * np.e)']]],
 after:'The bound plus the KL gives log p(x) in every row, whatever q you pick. The two rows at 1.29 and −1.29 tie: one per hump, each about 0.73 short. The last row has the right center but is far too narrow, and it pays for that.'},
 
 reparam:{title:'The gradient that goes through the sample',task:'Write `reparam_grad`. It returns the gradient of the bound with respect to $\\mu$ and $\\log\\sigma$, using $z=\\mu+\\sigma\\epsilon$. The bound is $\\mathbb E[r(z)]+\\mathcal H(q)$, and the entropy is $\\log\\sigma$ plus a constant. `r_slope(z)` gives you $r\'(z)$.',
@@ -103,7 +109,7 @@ r_slope = lambda z: (1 - z**2 / 2) * z / S**2 - z           # its derivative
 def reparam_grad(mu, log_sigma, eps):
     """Gradient of the bound for mu and for log sigma, averaged over the noise eps."""
     sigma = np.exp(log_sigma)
-    # TODO: move the noise through z = mu + sigma * eps, then use the chain rule
+    # TODO: move the noise through z = mu + sigma * eps, use the chain rule, average over eps
     return 0.0, 0.0
 
 def height_grad(mu, log_sigma, eps):
@@ -123,7 +129,7 @@ for step in range(400):                               # climb the bound with 4 s
     mu, ls = mu + 0.01 * np.clip(g[0], -10, 10), ls + 0.01 * np.clip(g[1], -10, 10)
 print(f"after 400 steps: mu = {mu:.2f}, sigma = {np.exp(ls):.2f}   (best: 1.29 and 0.23)")
 `,
-solution:[['    # TODO: move the noise through z = mu + sigma * eps, then use the chain rule\n    return 0.0, 0.0','    slope = r_slope(mu + sigma * eps)\n    return slope.mean(), (slope * sigma * eps).mean() + 1']],
+solution:[['    # TODO: move the noise through z = mu + sigma * eps, use the chain rule, average over eps\n    return 0.0, 0.0','    slope = r_slope(mu + sigma * eps)\n    return slope.mean(), (slope * sigma * eps).mean() + 1']],
 check:r`
 import numpy as np
 _e = np.random.default_rng(3).normal(size=50)
@@ -135,7 +141,7 @@ for m, l in [(0.6, np.log(0.23)), (1.3, np.log(0.5)), (-0.9, np.log(1.4))]:
     assert abs(g[0] - w[0]) < 1e-3 * (1 + abs(w[0])), f"The gradient for mu is {g[0]:.3f}, nudging mu by a little gives {w[0]:.3f}. Take the average of r_slope at z = mu + sigma * eps."
     assert abs(g[1] - (w[1] - 1)) > 1e-3, "The gradient for log sigma misses the entropy. log sigma has slope 1."
     assert abs(g[1] - ((w[1] - 1) / s + 1)) > 1e-3 or abs(s - 1) < 1e-3, "That is the gradient for sigma. You step on log sigma, so there is one more factor sigma."
-    assert abs(g[1] - w[1]) < 1e-3 * (1 + abs(w[1])), f"The gradient for log sigma is {g[1]:.3f}, nudging log sigma by a little gives {w[1]:.3f}. Each sample counts with its own eps."
+    assert abs(g[1] - w[1]) < 1e-3 * (1 + abs(w[1])), f"The gradient for log sigma is {g[1]:.3f}, nudging log sigma by a little gives {w[1]:.3f}. Average slope * sigma * eps over the samples, each with its own eps. The entropy then adds exactly 1."
 `,
 wrong:[[['.mean() + 1','.mean()']],[['slope * sigma * eps','slope * eps']],[['(slope * sigma * eps).mean()','slope.mean() * sigma']]],
 after:'Both estimates are right on average, but one sample through z is about 16 times less noisy here. In PyTorch you never write these lines: sample eps, compute z = mu + sigma * eps, and call backward. (The clip in the loop only stops a few huge steps at the start, when q is still wide.)'},
@@ -145,7 +151,8 @@ hint:['Sum over the numbers inside one demo (axis 1). Average over demos (axis 0
 starter:r`import numpy as np
 
 def vae_loss(x, xhat, mu, log_sigma, s):
-    """x, xhat: (batch, 3). mu, log_sigma: (batch, 2). s: spread of the decoder. Returns minus the bound."""
+    """x, xhat: (batch, 3). mu, log_sigma: (batch, 2). s: spread of the decoder.
+    Returns one number: minus the bound, averaged over the batch."""
     # TODO: rec, one number per demo
     # TODO: kl, one number per demo
     return 0.0
@@ -160,7 +167,7 @@ P = np.linalg.inv(np.eye(2) + W.T @ W / s**2)         # covariance of the true p
 best_mu = x @ W @ P / s**2                            # and its centre
 def bound(mu, log_sigma):
     z = mu + np.exp(log_sigma) * rng.normal(size=mu.shape)
-    return -vae_loss(x, z @ W.T, mu, log_sigma, s)
+    return -np.mean(vae_loss(x, z @ W.T, mu, log_sigma, s))
 print(f"true average log p(x)            {truth:7.3f}")
 for name, m, l in [("the best diagonal encoder", best_mu, 0 * best_mu - 0.5 * np.log(np.diag(np.linalg.inv(P)))),
                    ("same centre, sigma = 1", best_mu, 0 * best_mu),
@@ -182,7 +189,7 @@ assert abs(k - w) < 1e-9, f"The KL part should be {w:.4f}, yours is {k:.4f}. Che
 e = vae_loss(_x, _y, z0, z0, 0.3) - c; w = np.mean(((_x - _y)**2).sum(1)) / 0.18
 assert abs(e - w) < 1e-9, f"The squared error part should be {w:.3f}, yours is {e:.3f}. Divide the squared error by 2 * s**2."
 `,
-wrong:[[['np.exp(2 * log_sigma)','np.exp(log_sigma)']],[['np.mean(rec + kl)','np.mean(rec - kl)']],[['(2 * s ** 2)','2']],[['return np.mean(rec + kl)','return np.mean(rec) + np.mean(kl) / 2']]],
+wrong:[[['np.exp(2 * log_sigma)','np.exp(log_sigma)']],[['np.mean(rec + kl)','rec + kl']],[['np.mean(rec + kl)','np.mean(rec - kl)']],[['(2 * s ** 2)','2']],[['return np.mean(rec + kl)','return np.mean(rec) + np.mean(kl) / 2']]],
 after:'The best encoder comes very close to the true value. A small gap is left, because this q treats the two hidden numbers as independent and the true answer has them slightly tied together. An encoder that is too wide or that ignores x gives a lower bound, never a higher one.'},
 
 layer:{title:'What one denoising layer should copy',task:'A model with many layers of noise gets one KL term per layer. Its target is $q(a_{k-1}|a_k,a_0)$: where was the action one layer earlier, if you know the clean action $a_0$ and the noisy $a_k$? Write `target`, which returns the mean and the variance of that bell curve.',
