@@ -45,5 +45,5 @@ export default function mpc(st,ui){
         tex:o?String.raw`u_1,\dots,u_{40}=\arg\min\textstyle\sum_{t=1}^{40}c(x_t,u_t),\qquad u_{${Math.min(40,k+1)}}=(${m(u[0])},\,${m(u[1])})`:String.raw`\min_{u_t,\dots,u_{t+${h-1}}}\textstyle\sum_{t'=t}^{t+${h-1}}c(x_{t'},u_{t'})=${m(cost)},\quad\text{run }u_t,\ \text{drop }${h-1}\text{ actions}`,
         note:o?'Plan once always plans the full 2 s trip.':''}},
     plotLabel:'Trip time against planning horizon',
-    plot(svg,p){chart(svg.closest('.live').querySelector(':scope>svg'),{x:[0,2],y:[0,10],xl:'planning horizon (s)',yl:'time for the trip (s)',mark:p.mode==='open'?null:p.T*DT,series:curve.length===HS.length?[{pts:curve,color:'var(--red)',label:'MPC'}]:[]})}}}
+    plot(svg,p){chart(svg,{x:[0,2],y:[0,10],xl:'planning horizon (s)',yl:'time for the trip (s)',mark:p.mode==='open'?null:p.T*DT,series:curve.length===HS.length?[{pts:curve,color:'var(--red)',label:'MPC'}]:[]})}}}
 mpc.view={eye:[1.1,6.9,4.9],look:[0,.72,-.6]};

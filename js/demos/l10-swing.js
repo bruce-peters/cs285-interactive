@@ -32,6 +32,6 @@ export default function swing(st,ui){
         tex:String.raw`u_t=\hat u_t+\alpha\,k_t+K_t(x_t-\hat x_t),\ \ \alpha=${AN[p.a].replace(/1\/(\d+)/,'\\tfrac1{$1}')}:\qquad J:\ ${f(h.J)}\to ${f(tr.J)}`.replace(/(\d),(\d)/g,'$1{,}$2'),
         note:a?(tr.J<h.J?'The cost went down, so line search would accept this step.':'The cost did not go down, so line search would reject this step and halve α.'):''}},
     plotLabel:'Cost against step size alpha, real and quadratic model',
-    plot(svg,p){const J=H[p.i].J,top=J*1.8;chart(svg.closest('.live').querySelector(':scope>svg'),{x:[0,1],y:[0,top],xl:'step size α',yl:'cost of the next path',mark:A[p.a],series:[{pts:curve.real.map(([x,y])=>[x,Math.min(top,y)]),color:'currentColor',label:'real cost'},{pts:curve.model.map(([x,y])=>[x,Math.max(0,y)]),color:'var(--red)',label:'quadratic model',dash:1}]})}};
+    plot(svg,p){const J=H[p.i].J,top=J*1.8;chart(svg,{x:[0,1],y:[0,top],xl:'step size α',yl:'cost of the next path',mark:A[p.a],series:[{pts:curve.real.map(([x,y])=>[x,Math.min(top,y)]),color:'currentColor',label:'real cost'},{pts:curve.model.map(([x,y])=>[x,Math.max(0,y)]),color:'var(--red)',label:'quadratic model',dash:1}]})}};
   function place(){const p=Math.max(-PMAX,Math.min(PMAX,q[0]));arm.tip(p*U,PY,ZR);pole.set(p,q[1]);msg.pos.set(p*U,2.72,ZP)}}
 swing.view={eye:[.9,2.6,7.4],look:[0,1.32,-.6]};

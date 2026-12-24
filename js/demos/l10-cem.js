@@ -35,5 +35,5 @@ export default function cemDemo(st){
       tex:k?String.raw`\text{via point 1:}\quad \mu\leftarrow\tfrac1{${p.M}}\sum_{j=1}^{${p.M}}A_{i_j}=(${h.mu[0].toFixed(2)},\,${h.mu[1].toFixed(2)}),\qquad \sigma\leftarrow(${h.sd[0].toFixed(2)},\,${h.sd[1].toFixed(2)})`:String.raw`A=\arg\max_{i=1..${p.N}}J(A_i),\qquad J=-${f(c)}`,
       note:p.T==12&&k&&c<25?`Solved with ${(p.N*k).toLocaleString()} guesses in total.`:'Cost = −J: path length and unevenness, plus a penalty for path inside a mug.'}},
     plotLabel:'Cost against round, for CEM and random shooting',
-    plot(svg,p){svg=svg.closest('.live').querySelector(':scope>svg');const top=Math.max(R[0].best,H[0].c)*1.05;chart(svg,{x:[1,ROUNDS],y:[0,top],xl:'round',yl:'cost (lower is better)',mark:+p.k,series:[{pts:H.map((h,i)=>[i+1,h.c]),color:'var(--red)',label:'CEM mean'},{pts:R.map((r,i)=>[i+1,r.best]),color:'currentColor',label:'random shooting',dash:1}]})}}}
+    plot(svg,p){const top=Math.max(R[0].best,H[0].c)*1.05;chart(svg,{x:[1,ROUNDS],y:[0,top],xl:'round',yl:'cost (lower is better)',mark:+p.k,series:[{pts:H.map((h,i)=>[i+1,h.c]),color:'var(--red)',label:'CEM mean'},{pts:R.map((r,i)=>[i+1,r.best]),color:'currentColor',label:'random shooting',dash:1}]})}}}
 cemDemo.view={eye:[1.5,7,5.1],look:[0,.75,-.6]};

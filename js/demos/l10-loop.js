@@ -18,7 +18,7 @@ export default function loop(st){
       {id:'bend',label:'Model error: moves turned by',min:0,max:6,step:.5,value:0,fmt:v=>(+v).toFixed(1)+'°'},
       {id:'again',type:'button',go:1,label:'New random errors',run:()=>{seed++;build(cur)}}],
     steps:[
-      {text:'The gripper must pass between two mugs and stop in the yellow ring. It looks once, plans all 36 moves (black line), then sends them without looking again. The world does exactly what the model says, so one look is enough.',set:{looks:0,sigma:0,bend:0}},
+      {text:'The gripper must pass between two mugs and stop in the yellow ring. It looks once, plans all 36 moves, then sends them without looking again. The world does exactly what the model says, so the run (red) lies right on top of the plan (black). One look is enough.',set:{looks:0,sigma:0,bend:0}},
       {text:'Now each move lands about half a centimeter off, at random. The thin red lines are 30 runs of the same plan. No better plan exists at $t=1$, and still most runs miss the ring. The errors add up, and nobody is watching.',set:{looks:0,sigma:.03,bend:0}},
       {text:'Close the loop: look after every move and aim again from where the arm really is. Yellow dots are looks. Same noise, same arm, and nearly every run arrives. Only the errors since the last look are left.',set:{looks:8,sigma:.03,bend:0}},
       {text:'Look 6 times instead. The arm runs 6 moves blind, then corrects. The chart shows every option between open loop and full feedback. Drag <b>Times it looks</b> and compare.',set:{looks:4,sigma:.03,bend:0}},
@@ -28,8 +28,8 @@ export default function loop(st){
     frame(dt){arm.drive(dt);if(arm.job?.done&&!end.on){end.on=true;end.text(main.hit?'stopped: touched a mug':main.ok?'in the ring':`missed by ${cm(main.miss)} cm`);end.pos.set(arm.pos.x,.95,arm.pos.z+.1)}},
     live(p){const L=LOOKS[p.looks],k=T/L,s=(p.sigma*CM).toFixed(2),d=(p.sigma*CM*Math.sqrt(k)).toFixed(1);
       return{big:[[pc(res.ok),'of 2,000 runs end in the ring',res.ok<.9],[pc(res.hit),'touch a mug',res.hit>.02],[(res.rms*CM).toFixed(1)+' cm','typical distance from the goal at the end',res.rms>WIN],[k,'moves made blind between looks']],
-        tex:(L===1?String.raw`\mathbb E[\textstyle\sum_t r(s_t,a_t)\mid a_1,\dots,a_T]=${res.ok.toFixed(2)}`:String.raw`\mathbb E_{\tau\sim p(\tau)}[\textstyle\sum_t r(s_t,a_t)]=${res.ok.toFixed(2)}`)+String.raw`\qquad \text{blind drift}=\sigma\cdot${k}^{1/2}=${s}\cdot${Math.sqrt(k).toFixed(1)}=${d}\text{ cm}`,
+        tex:(L===1?String.raw`\mathbb E[\textstyle\sum_t r(s_t,a_t)\mid a_1,\dots,a_T]=${res.ok.toFixed(2)}`:String.raw`\mathbb E_{\tau\sim p(\tau)}[\textstyle\sum_t r(s_t,a_t)]=${res.ok.toFixed(2)}`)+String.raw`\qquad \text{drift per axis}=\sigma\sqrt{${k}}=${s}\cdot${Math.sqrt(k).toFixed(1)}=${d}\text{ cm}`,
         note:p.sigma==.04&&p.bend==0&&res.ok>=.9?`${L} looks reach ${pc(res.ok)}. ${LOOKS[p.looks-1]&&curve[p.looks-1][1]<.9?'One setting fewer drops below 90%.':'Try fewer.'}`:'Reward: 1 if the run ends within 2.4 cm of the goal without touching a mug, otherwise 0.'}},
     plotLabel:'Share of runs that succeed against the number of looks',
-    plot(svg,p){chart(svg.closest('.live').querySelector(':scope>svg'),{x:[1,36],y:[0,1],xl:'times it looks at the state',yl:'share of runs that end in the ring',mark:LOOKS[p.looks],series:[{pts:curve,color:'var(--red)',label:'success',dots:1}]})}};return D}
+    plot(svg,p){chart(svg,{x:[1,36],y:[0,1],xl:'times it looks at the state',yl:'share of runs that end in the ring',mark:LOOKS[p.looks],series:[{pts:curve,color:'var(--red)',label:'success',dots:1}]})}};return D}
 loop.view={eye:[1.5,7,5.1],look:[0,.75,-.6]};

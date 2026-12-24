@@ -73,13 +73,12 @@ def backward(X, U):
 # ---- table with mugs: x = [px, pz, vx, vz], u = [ax, az], 10 steps per second ----
 MUGS = np.array([[-0.55, 0.1], [0.55, -0.2]])
 HIT, H = 0.32, 0.1
+_F = np.block([[np.eye(2), H * np.eye(2), H * H / 2 * np.eye(2)], [np.zeros((2, 2)), np.eye(2), H * np.eye(2)]])
 
 
-def move(x, u):
-    """One step of the arm over the table. Works on one state (4,) or many (N, 4)."""
-    x, u = np.asarray(x, float), np.clip(u, -6, 6)
-    p, v = x[..., :2], x[..., 2:]
-    return np.concatenate([p + H * v + 0.5 * H * H * u, v + H * u], -1)
+def move(x, u, strength=1.0):
+    """One step of the real arm. The planner's model is strength = 1."""
+    return _F @ np.concatenate([x, strength * np.asarray(u, float)])
 
 
 def gap(p):
@@ -87,12 +86,45 @@ def gap(p):
     return np.linalg.norm(np.asarray(p)[..., None, :] - MUGS, axis=-1).min(-1) - HIT
 
 
-def score(x, plans, goal):
-    """J(A) for many plans at once: plans is (N, T, 2). Higher is better. The goal is near and no mug is touched."""
-    plans = np.asarray(plans, float)
-    s, J = np.broadcast_to(x, (len(plans), 4)), np.zeros(len(plans))
-    for t in range(plans.shape[1]):
-        s = move(s, plans[:, t])
-        J -= np.linalg.norm(s[:, :2] - goal, axis=1) + 0.05 * (s[:, 2:] ** 2).sum(1) + 0.002 * (plans[:, t] ** 2).sum(1)
-        J -= 20 * np.maximum(0, 0.08 - gap(s[:, :2]))
-    return J
+def _table(x, u, goal, slopes=False):
+    """Cost of one step: distance to the goal, speed, effort, and being closer than 2.5 cm to a mug."""
+    d = x[:2] - goal
+    q = np.sqrt(d @ d + 0.09)
+    away = x[:2] - MUGS
+    r = np.linalg.norm(away, axis=1) + 1e-9
+    deep = np.maximum(0, HIT + 0.13 - r)
+    if not slopes:
+        return q + 0.05 * x[2:] @ x[2:] + 0.01 * u @ u + 300 * deep @ deep
+    n = away / r[:, None] * (deep > 0)[:, None]
+    c, C = np.concatenate([d / q - 600 * deep @ n, 0.1 * x[2:], 0.02 * u]), np.diag([0, 0, 0.1, 0.1, 0.02, 0.02])
+    C[:2, :2] = np.eye(2) / q - np.outer(d, d) / q ** 3 + 600 * n.T @ n
+    return c, C
+
+
+def _play(x, U, goal, change=None):
+    """Run the model. change(t, x) may correct each action. Returns states, actions and total cost."""
+    X, V, J = [], [], 0.0
+    for t in range(len(U)):
+        u = U[t] if change is None else U[t] + change(t, x)
+        X.append(x)
+        V.append(u)
+        J += _table(x, u, goal)
+        x = move(x, u)
+    return np.array(X), np.array(V), J
+
+
+def replan(x, plan, goal):
+    """One iLQR iteration from state x, starting from `plan` (T, 2). Returns a better plan of the same length."""
+    X, U, J = _play(np.asarray(x, float), np.array(plan, float), goal)
+    V, v, gains = np.zeros((4, 4)), np.zeros(4), []
+    for t in reversed(range(len(U))):
+        c, C = _table(X[t], U[t], goal, slopes=True)
+        Q, q = C + _F.T @ V @ _F, c + _F.T @ v
+        K, k = -np.linalg.solve(Q[4:, 4:], Q[4:, :4]), -np.linalg.solve(Q[4:, 4:], q[4:])
+        V, v = Q[:4, :4] + Q[:4, 4:] @ K, q[:4] + Q[:4, 4:] @ k
+        gains.insert(0, (K, k))
+    for a in 0.5 ** np.arange(14):
+        _, new, cost = _play(x, U, goal, lambda t, z: a * gains[t][1] + gains[t][0] @ (z - X[t]))
+        if cost < J:
+            return new
+    return U

@@ -32,11 +32,11 @@ export default function mcts(st,ui){
     update(p){cur=p;const k=[p.n,p.C].join();if(k!==key){key=k;draw(p)}
       if(p.C!==lastC){lastC=p.C;hits=Array(MAX+1).fill(0);for(let s=1;s<=200;s++){const f=search(E,+p.C,MAX,rng,s+40).log.findIndex(l=>l.R===TOP);if(f>=0)for(let i=f+1;i<=MAX;i++)hits[i]+=1/200}}},
     frame(){},
-    live(p){const s=i=>r.N[i]?uct(r.Q[i],r.N[i],p.n,+p.C):0,t=(i,a)=>r.N[i]?String.raw`a_1{=}${a}:\ \tfrac{${r.Q[i]}}{${r.N[i]}}+2\cdot${+p.C}\cdot\big(\tfrac{2\ln ${p.n}}{${r.N[i]}}\big)^{1/2}=\mathbf{${s(i).toFixed(1)}}`:String.raw`a_1{=}${a}:\ \text{not tried yet, so it goes next}`;
+    live(p){const s=i=>r.N[i]?uct(r.Q[i],r.N[i],p.n,+p.C):0,t=(i,a)=>r.N[i]?String.raw`a_1{=}${a}:\ \tfrac{${r.Q[i]}}{${r.N[i]}}+2\cdot${+p.C}\sqrt{\tfrac{2\ln ${p.n}}{${r.N[i]}}}=\mathbf{${s(i).toFixed(1)}}`:String.raw`a_1{=}${a}:\ \text{not tried yet, so it goes next}`;
       const seen=new Set(r.log.map(l=>l.end)).size;return{big:[[r.best,`best score found (possible: ${TOP})`,r.best<TOP],[Math.round(seen/2.56)+'%','of the 256 endings tried'],[r.N[3]&&(!r.N[2]||r.Q[3]/r.N[3]>r.Q[2]/r.N[2])?'right feeder':'left feeder','first pick it would make now'],[Math.round(hits[p.n]*100)+'%',`of 200 reruns find ${TOP} in ${p.n}`,hits[p.n]<.9]],
         tex:String.raw`${t(2,0)}\qquad ${t(3,1)}`,
         note:r.N[2]&&r.N[3]?`Next simulation goes into the ${s(2)>=s(3)?'back branch (left feeder)':'front branch (right feeder)'}, the higher score.`:''}},
     plotLabel:'Share of reruns that found the best ending against simulations',
-    plot(svg,p){svg=svg.closest('.live').querySelector(':scope>svg');chart(svg,{x:[1,MAX],y:[0,1],xl:'simulations',yl:`share of reruns that found ${TOP}`,mark:+p.n,series:[{pts:hits.slice(1).map((v,i)=>[i+1,v]),color:'var(--red)',label:'tree search'},{pts:hits.slice(1).map((v,i)=>[i+1,1-(1-tops/256)**(i+1)]),color:'currentColor',label:'pure guessing',dash:1}]})}};
+    plot(svg,p){chart(svg,{x:[1,MAX],y:[0,1],xl:'simulations',yl:`share of reruns that found ${TOP}`,mark:+p.n,series:[{pts:hits.slice(1).map((v,i)=>[i+1,v]),color:'var(--red)',label:'tree search'},{pts:hits.slice(1).map((v,i)=>[i+1,1-(1-tops/256)**(i+1)]),color:'currentColor',label:'pure guessing',dash:1}]})}};
 }
 mcts.view={eye:[-.3,6.6,4.2],look:[0,-.1,.15]};

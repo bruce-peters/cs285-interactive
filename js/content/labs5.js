@@ -41,6 +41,7 @@ assert np.abs(got).max() > 0, "The gradient is still zero."
 assert not np.allclose(got, -want), "The sign is flipped. A rewarded spot should pull mu toward itself."
 assert not np.allclose(got, want * 40), "Average over the runs instead of summing, or the step size depends on N."
 assert not np.allclose(got, want * 0.7**2), "The division by sigma**2 is missing."
+assert not np.allclose(got, want * 0.7), "Divide by sigma squared, not by sigma."
 assert np.allclose(got, want), "Not the average of (a - mu) / sigma**2 times the reward yet."
 `,after:'You never told the update what the reward formula is, only the scores. Now make `reward` 1 inside 0.5 of the tray and 0 elsewhere. From this start nearly every score is 0, so the gradient is 0 too and `mu` stays put.'},
 
@@ -84,6 +85,10 @@ assert np.ndim(got) == 0, "Return one number: average over the runs at the end."
 assert got != 0, "The estimate is still zero."
 assert not np.isclose(got, (z * R_).sum(1).mean()), "You multiplied each step by its own reward only. An action must also get credit for later rewards."
 assert not np.isclose(got, z.sum(1).mean() * R_.sum(1).mean()), "You averaged both parts first. Multiply inside each run, then average."
+assert not np.isclose(got, want * 30), "Average over the runs instead of adding them up."
+assert not np.isclose(got, -want), "The sign is flipped. It is (a - theta * s), the action minus the mean."
+assert not np.isclose(got, want * 0.5**2), "The division by sigma**2 is missing."
+assert not np.isclose(got, (z * np.cumsum(R_[:, ::-1], axis=1)[:, ::-1]).sum(1).mean()), "That is reward-to-go: right on average and less noisy, but it is the next exercise. Here every action gets the whole sum of rewards."
 assert np.isclose(got, want), "Not (sum of grad log pi) times (sum of rewards), averaged over runs, yet. Did you keep the factor s?"
 `,after:'The average is right for every N, which is what unbiased means. But look at the spread for N = 10: one estimate is often further off than the gradient is long. The dynamics `s = s + a` never appear in your function.'},
 
@@ -127,9 +132,11 @@ assert got.shape == (6, 4), f"credit(R) should have shape (N, T) = (6, 4), yours
 assert not np.allclose(got, Q_), "That is the reward-to-go. Now subtract its average over the runs."
 P_ = np.cumsum(R_, axis=1)
 assert not np.allclose(got, P_ - P_.mean(0)), "You summed the rewards up to step t. Sum from step t to the end."
+assert not np.allclose(got, (Q_ - Q_.mean(0))[:, ::-1]), "The steps are still in reverse order. Flip them back at the end."
+assert not np.allclose(got, Q_[:, :1] - Q_[:, :1].mean()), "The baseline is right, but every step still gets the total of the whole run. Step t only gets the rewards from step t on."
 assert np.allclose(got.mean(0), 0), "The average over runs should be 0 at every step. Use one baseline per step: mean over axis 0."
 assert np.allclose(got, Q_ - Q_.mean(0)), "Not reward-to-go minus its average per step yet."
-`,after:'The average barely moves, but the variance falls a lot. The small change in the average has a cause: the baseline here comes from the same 20 runs, which shrinks the estimate by a factor 1 − 1/20. It only changes the length a little, so nobody minds.'},
+`,after:'The average moves only a little, but the variance falls by a factor of about 6. Part of the small change has a cause: the baseline comes from the same 20 runs, which shrinks the estimate by a factor 1 − 1/20. That changes the length a bit and not the direction, so nobody minds. The rest is chance.'},
 
 weights:{title:'Importance weights along a run',task:'You recorded runs with an old policy. Write `step_weights`: for each run and step, the product of the ratios $\\pi_{new}/\\pi_{old}$ from the first step <b>up to and including</b> step $t$. You get log-probabilities, so add first and take the exponential at the end.',
 hint:['A product of ratios is the exponential of a sum of log differences.','log_new - log_old is the log ratio of one step. np.cumsum(..., axis=1) adds up over the steps so far.','return np.exp(np.cumsum(log_new - log_old, axis=1))'],
@@ -163,6 +170,8 @@ assert not np.allclose(got, 1), "All weights are still 1."
 assert not np.allclose(got, np.exp(d_)), "That is the ratio of step t alone. Multiply it with all earlier ratios of the same run."
 assert not np.allclose(got, 1 / want), "The ratio is upside down. It is new over old, because the data came from the old policy."
 assert not np.allclose(got, want[:, -1:]), "You used the whole run for every step. Step t only needs the ratios up to t."
+assert not np.allclose(got, np.log(want)), "That is the log of the weight. Take the exponential at the end."
+assert not np.allclose(got[:, 1:], want[:, :-1]), "Step t's own ratio is missing. The product runs up to and including step t."
 assert np.allclose(got, want), "Not the running product over the steps (axis 1) yet."
 `,after:'A shift of 0.06 is only 0.6 of the policy width. Even so, by step 30 a thousand runs are worth only a handful. This is why plain policy gradients throw the data away after each update, and why methods that do reuse it keep the new policy close.'},
 
@@ -203,6 +212,9 @@ assert np.ndim(got) == 0 and got != 0, "Return one number, the (nonzero) loss."
 assert not np.isclose(got, -want), "The sign is flipped. Optimisers minimise, so the loss needs a minus."
 assert not np.isclose(got, -(q_ * np.exp(lp)).mean()), "You used the probability. The policy gradient needs its logarithm."
 assert not np.isclose(got, -lp.mean() * q_.mean()), "Each example needs its own weight. Multiply before you average."
+assert not np.isclose(got, want * 8), "Average over the examples instead of adding them up."
+assert not np.isclose(got, -lp.mean()), "The weights q are missing. Without them you would imitate every pick, good or bad."
+assert not np.isclose(got, -(q_ * L_[np.arange(8), a_]).mean()), "You used the raw logits. Turn them into log-probabilities first: subtract log(sum(exp(logits))) in each row."
 assert np.isclose(got, want), "Not minus the average of q times log pi(a) yet."
 big = pseudo_loss(np.array([[1000.0, 0.0], [0.0, 1000.0]]), np.array([0, 1]), np.ones(2))
 assert np.isfinite(big), "Large logits overflow. Subtract the largest logit of each row before you take exp."
@@ -286,6 +298,7 @@ assert got.shape == (60,), f"advantages should have shape (N,), yours is {got.sh
 m_ = R_ - R_.mean()
 assert not np.allclose(got, m_ / m_.std(), atol=1e-4), "This still uses one average for all starts. Fit R from D first."
 assert not np.allclose(got, e_), "Divide by the standard deviation at the end."
+assert not np.allclose(got, -e_ / e_.std(), atol=1e-4), "The sign is flipped. Better than expected should be positive: R minus the prediction."
 assert np.allclose(got, e_ / e_.std(), atol=1e-4), "Not the scaled leftovers of the fit on 1, D and D**2 yet. Did you keep the column of ones?"
 `,after:'With one average, the weights mostly say how deep the part was. With the fitted baseline they mostly say which grip was better, and far fewer batches push the wrong way. A network that predicts the return from the state does the same job for harder problems.'}
 };

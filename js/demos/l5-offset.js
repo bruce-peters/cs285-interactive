@@ -15,7 +15,7 @@ export default function offset(st){
     steps:[
       {text:'Three runs. The left one scored badly (black bar, below zero). The two on the right scored well (yellow). Arrows show which way each run pushes the policy: toward the good runs, away from the bad one. After one step the policy (red) has moved right.',set:{ml:'r',c:0,N:3,trio:true}},
       {text:'Add 3 to every reward. The ranking has not changed, but now even the bad run has a positive weight, so it pulls the policy left, toward itself. Instead of moving over cleanly, the policy spreads out to cover all three.',set:{ml:'r',c:3,N:3,trio:true}},
-      {text:'Now pick $c$ so the best run scores exactly 0. The good runs no longer pull at all. The only thing left to learn from is the bad run, which pushes the policy away, to anywhere else.',set:{ml:'r',c:-.9,N:3,trio:true}},
+      {text:'Now pick $c$ so the best run scores about 0. The two good runs now have almost no say. Nearly all that is left to learn from is the bad run, and it only says: go somewhere else.',set:{ml:'r',c:-.9,N:3,trio:true}},
       {text:'Fresh runs, 10 per batch. In front, each dot is where <i>one batch</i> would put the mean. With $c=0$ the dots sit close to the average step, and nearly every batch moves the right way.',set:{ml:'r',c:0,N:10,trio:false}},
       {text:'Same batches with $c=3$. The average step is exactly the same, but the dots spread out, and about 1 in 4 batches now moves the mean the wrong way. This is what "high variance" means.',set:{ml:'r',c:3,N:10,trio:false}},
       {text:'Weight 1 on every run: maximum likelihood on your own runs. You copy good and bad alike, so on average the policy goes nowhere. The rewards are what give the update a direction.',set:{ml:'1',c:0,N:10,trio:false}},

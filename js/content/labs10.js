@@ -104,6 +104,14 @@ _r, _b = search(60, 4, np.random.default_rng(5))
 assert _r.N == 60, f"After 60 simulations the root should have 60 visits, yours has {_r.N}."
 assert sum(k.N for k in _r.kids.values()) == 60, "Every simulation passes through one child of the root, so their visits must add up to 60."
 assert abs(sum(k.Q for k in _r.kids.values()) - _r.Q) < 1e-6 and _r.Q > 60 * 10, "Q should be the sum of all results that passed through a node."
+_points, _seen = points, {}
+def points(p):
+    _seen[id(p)] = (p, _points(p)); return _points(p)
+try:
+    _r2 = search(12, 4, np.random.default_rng(3))[0]
+finally:
+    points = _points
+assert len(_seen) != 12 or abs(_r2.Q - sum(v for _, v in _seen.values())) < 1e-6, "Add the result R of this simulation to Q. After 12 simulations the root's Q should be the sum of the 12 results."
 _deep = [k for c in _r.kids.values() for k in c.kids.values()]
 assert _deep and all(k.N > 0 and k.Q / k.N < 42 for k in _deep), "The nodes further down need their updates too."
 assert np.mean([points(search(100, 4, np.random.default_rng(s))[1]) == 41 for s in range(20)]) >= 0.8, "With C = 4 and 100 simulations, the search should nearly always find the 41."
@@ -203,7 +211,7 @@ check:r`
 import numpy as np
 U0 = 0.3 * np.sin(np.arange(T) / 9.0)[:, None]; X0 = rollout(U0); K0, k0 = backward(X0, U0)
 Xn, Un, al = improve(X0, U0, K0, k0)
-assert al > 0, "improve never accepted a step. Is the new cost compared with the old one?"
+assert al > 0, "improve never accepted a step. Is u = U + alpha k + K (x - X), does x move on with the real dynamics, and do you return when the new cost is below J?"
 assert np.shape(Xn) == (T, 4) and np.shape(Un) == (T, 1), f"X should be ({T}, 4) and U ({T}, 1). Yours are {np.shape(Xn)} and {np.shape(Un)}."
 assert np.allclose(Xn[0], X0[0]) and np.allclose(Xn, rollout(np.asarray(Un)), atol=1e-8), "The new states must come from running the real dynamics with the new actions."
 assert cost(Xn, Un) < cost(X0, U0), "The accepted trajectory costs more than the old one. The line search should have rejected it."
@@ -218,58 +226,79 @@ def _try(a):
 assert al == 1 or _try(2 * al) >= cost(X0, U0), "A larger alpha would already have worked. Try them from large to small and stop at the first that helps."
 Xs, Us, a0 = improve(X0, U0, K0, 0 * k0)
 assert a0 == 0 and np.allclose(Us, U0), "If no step size lowers the cost, return the old trajectory and 0."
-`,after:'The first steps are cut down a lot, because the model built around a hanging pole says little about a swinging one. Later the full step often works. Without the line search the cost jumps up instead, which you can see in the second demo of this clip.'},
+`,after:'The first steps are cut down, because the model built around a hanging pole says little about a swinging one. Even later the full step is often too far. Without the line search the cost jumps up instead, which you can see in the second demo of this clip.'},
 
-cem:{wrong:[[['np.argsort(scores)[-M:]','np.argsort(scores)[:M]']],[['sd = elites.std(axis=0)','sd = sd']],[['mu = elites.mean(axis=0)','mu = A.mean(axis=0)']],[['sd = elites.std(axis=0)','sd = elites.std()']]],
-title:'CEM as the planner inside MPC',task:'Write `cem`. In each round: draw `N` plans from a Gaussian with mean `mu` and standard deviation `sd` (one per number in the plan), score them with `J`, keep the `M` with the **highest** scores, and refit `mu` and `sd` to those. Return the final `mu`. The MPC loop below calls it at every control step and starts from the last plan, shifted by one.',
-hint:['mu and sd have shape (T, 2), and the batch of plans has shape (N, T, 2). J takes the whole batch and returns N scores.','np.argsort sorts from low to high, so the best M are the last M. Take the mean and standard deviation over axis 0, the axis of the plans.','A = mu + sd * rng.normal(size=(N,) + mu.shape); scores = J(A); elites = A[np.argsort(scores)[-M:]]; mu = elites.mean(axis=0); sd = elites.std(axis=0)'],
+mpc:{wrong:[[['plan = np.vstack([plan[1:], np.zeros((1, 2))])','pass']],[['np.vstack([plan[1:], np.zeros((1, 2))])','np.vstack([np.zeros((1, 2)), plan[:-1]])']],[['x = move(x, plan[0], strength)','x = move(x, plan[0])']],[['replan(x, plan, goal)','replan(np.append(path[0], [0, 0]), plan, goal)']],[['plan[0]','plan[-1]']]],
+title:'MPC: replan, act, shift',task:'The planner is given. `replan(x, plan, goal)` does one iLQR iteration: it takes a state and an old plan and returns a better plan. Write the loop around it. At every step: replan from where the arm is <b>now</b>, run only the first action on the real arm, then shift the plan by one step and put zeros in the free last row.',
+hint:['Three lines, in the order of the three TODOs. x is always the real, measured state.','plan has shape (horizon, 2), one action per row. plan[0] is the action for now, and plan[1:] is the part you can still use one step later.','plan = replan(x, plan, goal); x = move(x, plan[0], strength); plan = np.vstack([plan[1:], np.zeros((1, 2))])'],
 starter:r`import numpy as np
 import lab
-from lab10 import move, gap, score    # move(x, u): one real step.  score(x, plans, goal): J for many plans at once
+from lab10 import move, replan
+# move(x, u, strength): one step (0.1 s) of the real arm.
+# The planner always believes that strength is 1.
 
-def cem(J, mu, sd, N, M, rounds, rng):
-    """Cross-entropy method. mu, sd: shape (T, 2). J maps plans (N, T, 2) to scores (N,)."""
-    for _ in range(rounds):
-        # TODO: sample N plans, score them, pick the M best, refit mu and sd
-        pass
-    return mu
-
-def mpc(x, goal, horizon, rng, steps=45, push=None):
-    path, mu = [x[:2]], np.zeros((horizon, 2))
+def mpc(x, goal, horizon, strength=1.0, steps=60, shove=None):
+    """Returns the visited points, shape (steps + 1, 2). x = [px, pz, vx, vz]."""
+    plan, path = np.zeros((horizon, 2)), [x[:2]]
     for t in range(steps):
-        mu = cem(lambda A: score(x, A, goal), mu, np.full(mu.shape, 2.0), 100, 10, 3, rng)
-        x = move(x, mu[0])                                # run only the first action
-        if t == push:
-            x = x + np.array([0, 0, 0, 1.2])              # someone shoves the arm
-        mu = np.vstack([mu[1:], np.zeros((1, 2))])        # shift the plan: warm start for the next step
+        # TODO 1: improve the plan, starting from where the arm is now
+        # TODO 2: run only the first action on the real arm
+        if t == shove:
+            x = x + np.array([0, 0, 0, 1.2])      # someone pushes the arm sideways
+        # TODO 3: shift the plan by one step (warm start for the next round)
+
+        path.append(x[:2])
+    return np.array(path)
+
+def replay(x, goal, strength=1.0, shove=None):
+    """The rival: one carefully polished plan, never checked again."""
+    plan, path = np.zeros((30, 2)), [x[:2]]
+    for _ in range(25):
+        plan = replan(x, plan, goal)
+    for t in range(30):
+        x = move(x, plan[t], strength)
+        if t == shove:
+            x = x + np.array([0, 0, 0, 1.2])
         path.append(x[:2])
     return np.array(path)
 
 start, goal = np.array([-1.6, -0.2, 0, 0]), np.array([1.6, 0.2])
-for horizon in [2, 5, 10]:
-    p = mpc(start, goal, horizon, np.random.default_rng(0))
-    d = np.linalg.norm(p - goal, axis=1)
-    there = np.argmax(d < 0.15) if (d < 0.15).any() else None
-    print(f"horizon {horizon / 10:.1f} s: reached the goal after {'never' if there is None else f'{there / 10:.1f} s'},  closest gap to a mug {18.5 * gap(p).min():.1f} cm")
-p = mpc(start, goal, 10, np.random.default_rng(0), push=8)
-print(f"with a shove: ends {18.5 * np.linalg.norm(p[-1] - goal):.1f} cm from the goal")
-lab.show(p, "red")
+off = lambda p: 18.5 * np.linalg.norm(p[-1] - goal)
+print("distance to the goal at the end      MPC    one plan   (cm)")
+for name, how in [("the model is right", {}), ("the arm is half as strong", {"strength": 0.5}), ("someone shoves the arm", {"shove": 8})]:
+    print(f"{name:32s} {off(mpc(start, goal, 15, **how)):7.1f} {off(replay(start, goal, **how)):10.1f}")
+for horizon in [2, 5, 10, 20]:
+    far = np.linalg.norm(mpc(start, goal, horizon) - goal, axis=1) > 0.11
+    print(f"looks {horizon / 10:.1f} s ahead: arrives after", "more than 6 s" if far[-1] else f"{far.sum() / 10:.1f} s")
+lab.show(replay(start, goal, strength=0.5), "black")
+lab.show(mpc(start, goal, 15, strength=0.5), "red")
 `,
-solution:[['pick the M best, refit mu and sd\n        pass\n','pick the M best, refit mu and sd\n        A = mu + sd * rng.normal(size=(N,) + mu.shape)\n        scores = J(A)\n        elites = A[np.argsort(scores)[-M:]]\n        mu = elites.mean(axis=0)\n        sd = elites.std(axis=0)\n']],
+solution:[['starting from where the arm is now\n','starting from where the arm is now\n        plan = replan(x, plan, goal)\n'],['the first action on the real arm\n','the first action on the real arm\n        x = move(x, plan[0], strength)\n'],['(warm start for the next round)\n','(warm start for the next round)\n        plan = np.vstack([plan[1:], np.zeros((1, 2))])\n']],
 check:r`
 import numpy as np
-best = np.array([[1.0, -2.0], [0.5, 3.0], [-1.5, 0.0]]); w = np.array([[1.0, 9.0], [4.0, 1.0], [1.0, 25.0]]); seen = []
-def _J(A):
-    A = np.asarray(A); assert A.shape == (200, 3, 2), f"J should get all N plans at once, shape (200, 3, 2). It got {A.shape}."
-    seen.append(A.copy()); return -(w * (A - best) ** 2).sum((1, 2))
-out = np.asarray(cem(_J, np.zeros((3, 2)), np.full((3, 2), 2.0), 200, 20, 12, np.random.default_rng(0)))
-assert len(seen) == 12, f"With rounds = 12, J should be called 12 times. It was called {len(seen)} times."
-assert out.shape == (3, 2), f"cem should return a plan of shape (3, 2), yours is {out.shape}."
-assert abs(seen[0].std() - 2) < 0.15 and abs(seen[0].mean()) < 0.25, "The first round should sample from the mu and sd that were passed in."
-e = seen[0][np.argsort(-(w * (seen[0] - best) ** 2).sum((1, 2)))[-20:]]
-assert np.abs(seen[1].mean(0) - e.mean(0)).max() < 0.5, "The second round is not centred on the mean of the best 20 plans. Did you keep the highest scores?"
-q = seen[1].std(0) / e.std(0)
-assert np.abs(q - 1).max() < 0.25, "The spread of the second round should be the standard deviation of the elites, one value per number in the plan."
-assert np.abs(out - best).max() < 0.05, f"After 12 rounds the plan should sit on the best one. The largest error is {np.abs(out - best).max():.2f}."
-`,after:'With a horizon of 0.2 s the arm creeps, because inside such a short plan extra speed costs effort and gains little. With 1 s it arrives in less than half the time. It also recovers from the shove, because every plan starts from where the arm really is. CEM needed no derivatives for this. The price is 300 simulated plans per control step.'}
+_planner, _log = replan, []
+def replan(x, plan, goal):          # a stand-in that writes down what it was asked and answers with random plans
+    plan = np.array(plan, float); new = plan + np.random.default_rng(len(_log)).normal(size=plan.shape)
+    _log.append((np.array(x, float), plan, new)); return new.copy()
+try:
+    _p = np.asarray(mpc(np.array([-1.0, 0.5, 0.2, 0.0]), np.array([1.0, 0.0]), 4, 0.5, 6), float)
+finally:
+    replan = _planner
+assert _log, "replan is never called."
+assert len(_log) == 6, f"In 6 steps, replan should be called 6 times, once per step. You called it {len(_log)} times."
+assert _p.shape == (7, 2), f"6 steps should give 7 points, shape (7, 2). Yours has shape {_p.shape}."
+_x = np.array([-1.0, 0.5, 0.2, 0.0])
+for _t, (_from, _old, _new) in enumerate(_log):
+    assert np.shape(_old) == (4, 2), f"The plan should keep its {4} rows. In step {_t + 1} it has shape {np.shape(_old)}. Fill the free row with zeros."
+    if _t:
+        assert not np.allclose(_old, _last), "The plan is not shifted. Its first row has already been carried out, so drop it before the next round."
+        assert np.allclose(_old, np.vstack([_last[1:], np.zeros((1, 2))])), "The plan is not shifted the right way. Drop the first row, move the others up, and put zeros in the last row."
+    assert np.allclose(_from, _x), f"In step {_t + 1} you did not plan from the state the arm is really in. Pass the current x to replan."
+    _next = move(_x, _new[0], 0.5)
+    assert not np.allclose(_p[_t + 1], move(_x, _new[0])[:2]), "Pass strength on to move. The real arm may be weaker than the planner believes."
+    assert np.allclose(_p[_t + 1], _next[:2]), "The arm should run the first action of the new plan, plan[0], and nothing else."
+    _x, _last = _next, _new
+_end = mpc(np.array([-1.6, -0.2, 0, 0]), np.array([1.6, 0.2]), 15, 0.5)[-1]
+assert np.linalg.norm(_end - [1.6, 0.2]) < 0.05, "With the real planner, the arm should reach the goal even at half strength."
+`,after:'One polished plan is perfect until something surprises it. MPC uses the same planner and survives a weak arm and a shove, because every plan starts from the measured state. Looking only 0.2 s ahead, the arm creeps: in such a short plan, speed costs effort and gains little. Now try zeros in place of the shifted plan. One iteration from scratch is not enough, and the trips get slower.'}
 };

@@ -33,5 +33,5 @@ export default function hold(st,ui){
         tex:on?String.raw`u=Kx=${m(k[0])}(${m(x[0],2)})+${m(k[1])}(${m(x[1],2)})+${m(k[2])}(${m(x[2],2)})+${m(k[3])}(${m(x[3],2)})=${m(u)}\text{ m/s}^2`:String.raw`u_t=0\ \text{ for all }t,\qquad \text{lean now}=${m(x[2]*deg,0)}^\circ`,note:''}},
     plotLabel:'Where the gripper is after 3 seconds, measured and predicted',
     plot(svg,p){const w=3,L=33,h=[];for(let a=-L;a<=L;a+=w)h.push([a,ends.filter(e=>Math.abs(e-a)<=w/2).length/N/w]);const g=[];if(S>.05)for(let a=-L;a<=L;a+=.5)g.push([a,Math.exp(-a*a/2/S/S)/S/Math.sqrt(2*Math.PI)]);
-      const on=p.fb==='on'&&p.lean==0&&g.length,top=1.15*Math.max(...h.map(q=>q[1]),on?Math.max(...g.map(q=>q[1])):0,.01);chart(svg.closest('.live').querySelector(':scope>svg'),{x:[-L,L],y:[0,top],xl:'gripper position after 3 s (cm)',yl:'how likely',series:[{pts:h,color:'var(--red)',label:'300 runs',dots:1},...(on?[{pts:g,color:'currentColor',label:'LQR predicts',dash:1}]:[])]})}}}
+      const on=p.fb==='on'&&p.lean==0&&g.length,top=1.15*Math.max(...h.map(q=>q[1]),on?Math.max(...g.map(q=>q[1])):0,.01);chart(svg,{x:[-L,L],y:[0,top],xl:'gripper position after 3 s (cm)',yl:'how likely',series:[{pts:h,color:'var(--red)',label:'300 runs',dots:1},...(on?[{pts:g,color:'currentColor',label:'LQR predicts',dash:1}]:[])]})}}}
 hold.view={eye:[.9,2.6,7.4],look:[0,1.32,-.6]};
