@@ -1,9 +1,9 @@
 // Python exercises for Lecture 11.
 const r=String.raw;
 export const labs={
-loop:{wrong:[[['X.T @ (S2 - S)','X.T @ S2']],[['        if replan:\n','        if False:\n']],[['np.vstack([data[i], new[i]])','new[i]']]],
+loop:{wrong:[[['X.T @ (S2 - S)','X.T @ S2']],[['plan(f, s, T - t)[0]','plan(f, s, T)[0]']],[['np.vstack([data[i], new[i]])','new[i]']]],
 title:'Learn a model, plan, run, repeat',task:'The block must reach the ring, and a belt that the model has never seen drags it sideways. Fill in three pieces. `fit`: ridge regression from `features(S, A)` to the **change** `S2 - S`, which is $W=(X^\\top X+\\text{REG})^{-1}X^\\top(S_2-S)$. `run`: when `replan` is on, make a new plan before every move, for the moves that are left. `learn`: add the moves of each run to the data.',
-hint:['np.linalg.solve(M, Y) gives the W with M W = Y. The model returned by fit adds the predicted change to the state.','At step t there are T - t moves left, and a plan is made with plan(f, s, T - t). Only its first row is used before the next plan.','W = np.linalg.solve(X.T @ X + REG, X.T @ (S2 - S)); if replan: moves = plan(f, s, T - t), then use moves[0]; data = [np.vstack([data[i], new[i]]) for i in range(3)]'],
+hint:['np.linalg.solve(M, Y) gives the W with M W = Y. The model returned by fit adds the predicted change to the state.','At step t there are T - t moves left, and a plan is made with plan(f, s, T - t). Only its first row is used before the next plan.','W = np.linalg.solve(X.T @ X + REG, X.T @ (S2 - S)); a = plan(f, s, T - t)[0]; data = [np.vstack([data[i], new[i]]) for i in range(3)]'],
 starter:r`import numpy as np
 import lab
 from lab11 import CM, START, GOAL, T, REG, SEEN, real, features, random_moves, plan
@@ -19,9 +19,10 @@ def run(f, replan, rng):
     s, S, A, S2 = START.copy(), [], [], []
     moves = plan(f, s, T)
     for t in range(T):
-        a = moves[t]
         if replan:
-            pass                # TODO 2: plan again from s for the moves that are left
+            a = moves[t]        # TODO 2: plan again from s for the moves that are left. Use the first move
+        else:
+            a = moves[t]
         q = real(s, a) + SEEN * rng.normal(size=2)
         S.append(s); A.append(a); S2.append(q)
         s = q
@@ -42,7 +43,7 @@ for replan in (False, True):
     print("replan every move:" if replan else "plan once:        ", "miss per round (cm):", np.round(miss, 1))
     lab.show(np.vstack([last[0], last[2][-1:]]), "red" if replan else "black")
 `,
-solution:[['W = np.zeros((63, 2))                       # TODO 1: ridge regression to the change S2 - S','W = np.linalg.solve(X.T @ X + REG, X.T @ (S2 - S))'],['            pass                # TODO 2: plan again from s for the moves that are left','            a = plan(f, s, T - t)[0]'],['        # TODO 3: add the moves of this run to data\n','        data = [np.vstack([data[i], new[i]]) for i in range(3)]\n']],
+solution:[['W = np.zeros((63, 2))                       # TODO 1: ridge regression to the change S2 - S','W = np.linalg.solve(X.T @ X + REG, X.T @ (S2 - S))'],['            a = moves[t]        # TODO 2: plan again from s for the moves that are left. Use the first move','            a = plan(f, s, T - t)[0]'],['        # TODO 3: add the moves of this run to data\n','        data = [np.vstack([data[i], new[i]]) for i in range(3)]\n']],
 check:r`
 import numpy as np
 _S, _A, _Q = random_moves(120, seed=3)
@@ -50,15 +51,20 @@ _f = fit(_S, _A, _Q)
 _e = np.mean([np.linalg.norm(_f(s, a) - q) for s, a, q in zip(_S, _A, _Q)]) * CM
 assert np.shape(_f(_S[0], _A[0])) == (2,), "fit should return a function that gives a next state with 2 numbers."
 assert _e < 0.15, f"On its own data the model should be off by less than 0.15 cm per move, yours by {_e:.2f} cm. Do you regress the change S2 - S?"
-_calls, _plan = [], plan
+_g = random_moves(60, seed=5); _X = features(_S, _A); _W = np.linalg.solve(_X.T @ _X + REG, _X.T @ (_Q - _S))
+_e = max(np.abs(_f(s, a) - s - (features(s, a) @ _W)[0]).max() for s, a in zip(_g[0], _g[1])) * CM
+assert _e < 0.01, f"On new moves your model differs from the ridge regression in the task by up to {_e:.2f} cm. Add REG, as it is, to X.T @ X."
+_calls, _first, _plan = [], [], plan
 def plan(f, s, n, *a):
-    _calls.append((np.array(s, float), n)); return _plan(f, s, n, *a)
-_r = run(_f, True, np.random.default_rng(0)); _n = [c[1] for c in _calls]; _c = list(_calls); _calls.clear()
+    p = _plan(f, s, n, *a) * np.where(np.arange(n) == 0, 1, 1.2)[:, None]      # the first move differs from the rest
+    _calls.append((np.array(s, float), n)); _first.append(p[0]); return p
+_r = run(_f, True, np.random.default_rng(0)); _n = [c[1] for c in _calls]; _c = list(_calls); _calls.clear(); _p = np.array(_first[-T:])
 _o = run(_f, False, np.random.default_rng(0)); _m = len(_calls)
 plan = _plan
 assert len(_n) >= T, f"With replan on, there should be a new plan before every one of the {T} moves. I counted {len(_n)}."
 assert _n[-1] == 1 and _n[-2] == 2, "The last plan should cover the 1 move that is left, the one before it 2 moves. Use T - t."
 assert np.allclose(_c[-1][0], _r[0][-1]), "Each new plan must start from the state where the block really is."
+assert np.allclose(_r[1], _p), "With replan on, every action should be the first move of the newest plan. The other moves of the plan are thrown away."
 assert _m == 1, "With replan off, the first plan must be used until the end."
 a, _ = learn(False, 5); b, _ = learn(True, 2)
 assert a[0] > 5, "The very first run with a single plan should miss by several cm, because the belt is unknown."
@@ -115,8 +121,8 @@ v, w = g(51, 1.0, 0.0), _true(51, 1.0, 0.0)
 assert abs(v - w) < 2, f"With a known gain (s = 0), a push of 51 should score {w:.1f} because of the slide noise. Yours scores {v:.1f}."
 v, w = g(45, 1.0, 0.08), _true(45, 1.0, 0.08)
 assert abs(v - w) < 1.5, f"With m = 1 and s = 0.08, a push of 45 should score {w:.1f}. Yours scores {v:.1f}. Does every world get its own gain?"
-v, w = g(60, 1.0, 0.1), _true(60, 1.0, 0.1)
-assert abs(v - w) < 2, f"With s = 0.1, a push of 60 should score {w:.1f}, because some worlds have a small gain. Yours: {v:.1f}. Average the rewards, and only at the end."
+v, w = g(60, 1.0, 0.2), _true(60, 1.0, 0.2)
+assert abs(v - w) < 2, f"With s = 0.2, a push of 60 should score {w:.1f}, because in some worlds the block stops early. Yours: {v:.1f}. Give each world its own reward, and average only at the end."
 assert 40 < best_push(1.0, 0.08) < 47 and 46 < best_push(1.0, 0.01) < 49, "The best push should be careful with an uncertain gain (about 44) and closer to the edge with a known one (about 48)."
 `,after:'The reward of the average stop would be 51 for a push of 51. The average of the rewards is far lower, because the falls are in the average. Uncertainty about the gain shrinks with data. The 2 cm of slide noise stays, and so does a part of the safety margin.'},
 
@@ -181,12 +187,13 @@ assert _u < 0.75, f"On average {_u:.0%} of the examples appear in each data set.
 assert _u > 0.5, f"On average only {_u:.0%} of the examples appear in each data set. It should be about 63%."
 assert all(np.allclose(y, 2 * x) for x, y in _seen), "Pick the same positions from x and from y, so that each push keeps its own slide."
 assert len({tuple(x) for x, _ in _seen}) == 12, "Draw a new data set for every model."
+assert any(_x[-1] in x for x, _ in _seen), "The last example was never drawn. rng.integers(n) already stops at n - 1, so give it len(x)."
 _y = truth(_x) + 0.1 * g.normal(size=60)
 _, d = split(*predict(ensemble(_x, _y, 10, g), np.array([-0.4, 1.0])))
 assert d[1] > 3 * d[0], "Far from the data the models should disagree much more than on the data."
 `,after:'More pushes at the two known places shrink the doubt there and leave the noise at about 0.10. In the gap and on the right, the doubt stays large. A planner can use it: noise has to be lived with, and doubt can be removed by collecting data in that place.'},
 
-plan:{wrong:[[['return np.mean([reward(rollout(d, A)) for d in models])','return reward(rollout(lambda x: np.mean([d(x) for d in models]), A))']],[['return np.mean([reward(rollout(d, A)) for d in models])','return max(reward(rollout(d, A)) for d in models)']],[['np.array([0, drag(s[0] + a[0] / 2)])','0']]],
+plan:{wrong:[[['return np.mean([reward(rollout(d, A)) for d in models])','return reward(rollout(lambda x: np.mean([d(x) for d in models]), A))']],[['return np.mean([reward(rollout(d, A)) for d in models])','return max(reward(rollout(d, A)) for d in models)']],[['np.array([0, drag(s[0] + a[0] / 2)])','0']],[['s = s + a + np','s += a + np']]],
 title:'Plan with all the models',task:'An unknown drag pushes the block sideways, and two mugs are in the way. Write `rollout`: each move changes the state to `s + a + [0, drag(x)]` with `x` halfway through the move, `s[0] + a[0] / 2`. Then write `score`: play the whole sequence `A` through **each** model on its own, and average the rewards, $J=\\frac1N\\sum_i\\sum_t r(s_{t,i},a_t)$.',
 hint:['rollout starts at GO, makes one step per row of A, and returns all 13 states, the first one included.','Every model carries its own state from start to end. Never mix the states of different models. Only the final rewards are averaged.','s = s + a + np.array([0, drag(s[0] + a[0] / 2)]); path.append(s), and: return np.mean([reward(rollout(d, A)) for d in models])'],
 starter:r`import numpy as np
@@ -224,8 +231,10 @@ import numpy as np
 _A = np.tile([0.25, 0.0], (12, 1))
 _p = rollout(lambda x: 0.0, _A)
 assert np.shape(_p) == (13, 2) and np.allclose(_p[0], GO) and np.allclose(_p[-1], GO + [3.0, 0]), "Without drag, 12 moves of 0.25 should move the block by 3.0. Return all 13 states."
-_p = rollout(lambda x: 0.1 if x > 0 else 0.0, _A)
-assert np.allclose(_p[-1][1], GO[1] + 0.6), f"With a drag of 0.1 right of x = 0, this path should end {0.6} further to the front, yours {_p[-1][1] - GO[1]:.1f}. Ask the model at s[0] + a[0] / 2."
+assert np.allclose(_p, GO + np.arange(13)[:, None] * [0.25, 0]), "The last state is right and the states before it are not. s += ... changes the array that is already in path. Write s = s + ..."
+_p = rollout(lambda x: 0.1 * (x + 2), _A)
+assert np.allclose(_p[-1][0], GO[0] + 3.0), "The drag pushes sideways only. Add it to the second number of the state: [0, drag(x)]."
+assert np.allclose(_p[-1][1], GO[1] + 2.34), f"With drag(x) = 0.1 * (x + 2), this path should end 2.34 further to the front, yours {_p[-1][1] - GO[1]:.2f}. Ask the model halfway through the move, at s[0] + a[0] / 2."
 _up, _dn = (lambda x: 0.05), (lambda x: -0.05)
 _want = (reward(rollout(_up, _A)) + reward(rollout(_dn, _A))) / 2
 _got = score([_up, _dn], _A)
@@ -283,10 +292,11 @@ _p, _d = terms(_g, _h, _f, _o, _a, _o2)
 assert abs(_p - 5.0) < 1e-9, f"For the small test model the picture error should be 5.0, yours is {_p:.2f}. Sum over the pixels, then average over the examples."
 assert abs(_d - 17.0) < 1e-9, f"For the small test model the dynamics error should be 17.0, yours is {_d:.2f}. Compare f(s, a) with the encoded next picture g(o2)."
 _m = np.array([[0.5, 0], [0, 1.0], [-0.5, 0.5]])
-_i = imagine(_g, _h, _f, np.array([[1.0, 2, 3]]), _m)
+_h1 = lambda s: _h(np.atleast_2d(s) + 2)
+_i = imagine(_g, _h1, _f, np.array([[1.0, 2, 3]]), _m)
 assert np.shape(_i) == (4, 3), f"3 moves should give 4 pictures, yours gives shape {np.shape(_i)}."
-assert np.allclose(_i[0], [1, 2, 0]), "The first imagined picture is the decoded code of the first real picture, before any move."
-assert np.allclose(_i[:, :2], [[1, 2], [2, 2.5], [2.5, 4], [2.5, 5]]), "Apply f to the state from the step before, one move at a time."
+assert np.allclose(_i[0], [2, 3, 0]), "The first imagined picture is the decoded code of the first real picture, before any move."
+assert np.allclose(_i[:, :2], [[2, 3], [3, 3.5], [3.5, 5], [3.5, 6]]), "Apply f to the state from the step before, one move at a time. Stay in the latent space: do not encode a painted picture again."
 `,after:'The model looked once and then ran eight moves in two numbers. The error grows with every move, as for any model that is fed its own predictions. A controller would look again after each move and encode the new picture, which is replanning in the latent space.'},
 
 step:{wrong:[[['(SPEEDS - at) ** 2 / (2 * SD ** 2)','abs(SPEEDS - at) / SD']],[['score[kl > eps] = -np.inf','']],[['score = mean - lam * spread','score = mean + lam * spread']]],
@@ -329,6 +339,8 @@ v = next_center(0.4, -_m, _z.copy(), 0.55, 0)
 assert abs(v - 0.3) < 1e-9, f"From 0.4 with eps = 0.55 the best allowed center is 0.3. Yours is {v:.2f}. The limit holds in both directions."
 v = next_center(0.0, _m.copy(), 2 * np.abs(SPEEDS), 1e9, 1)
 assert abs(v) < 1e-9, f"When the spread grows twice as fast as the mean, doubt with lam = 1 should keep the center at 0. Yours is {v:.2f}. Subtract lam times the spread."
+v = next_center(0.0, _m.copy(), 2 * np.abs(SPEEDS), 1e9, 0.25)
+assert abs(v - 1.0) < 1e-9, f"With lam = 0.25 the same doubt costs only half of what the mean gains, so 1.0 should win. Yours is {v:.2f}. Multiply the spread by lam."
 v = next_center(0.0, np.where(SPEEDS > 0.5, 5.0, SPEEDS), _z.copy(), 0.55, 0)
 assert abs(v - 0.1) < 1e-9, f"A high peak outside the trust region must be ignored. Yours went to {v:.2f}."
 `,after:'Without a limit the first round jumps to the fastest speed and tips the part over. A tiny trust region never does, and it is still climbing after twelve rounds. The useful values lie in between, and they depend on how far the model can be trusted, which is why the penalty on doubt is attractive: it measures that.'},

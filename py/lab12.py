@@ -48,6 +48,14 @@ def real_runs(n, rng):
     return np.stack(S, 1)
 
 
+def play(step, S, k):
+    """k moves of the new policy from every row of S. step is a learned model f or the function real. Returns shape (k + 1, n, 2)."""
+    P = [np.atleast_2d(S)]
+    for _ in range(k):
+        P.append(step(P[-1], policy(P[-1])))
+    return np.array(P)
+
+
 _G = np.array([[x, z] for x in np.linspace(-1.8, 1.8, 7) for z in np.linspace(-0.9, 0.9, 4)])
 
 

@@ -45,6 +45,11 @@ print("total reward:", round(rollout(w, 40, 1.5)[2], 2), "  with w = 0:", round(
 solution:[['dJda = 0.0','dJda = ra(S[t], A[t]) + lam @ fa(S[t], A[t])'],['        # TODO 2: add the part of step t to g\n','        g += dJda * S[t]\n'],['lam = lam\n','lam = rs(S[t], A[t]) + lam @ fs(S[t], A[t]) + dJda * w\n']],
 check:r`
 import numpy as np
+_k, _ro = [0], rollout
+def rollout(*a, **k):
+    _k[0] += 1; return _ro(*a, **k)
+gradient(np.array([-2.0, -1.0]), 6, 1.5); rollout = _ro
+assert _k[0] <= 1, f"gradient played {_k[0]} rollouts. One is enough: go through its steps backwards with the given derivatives, without nudging the weights."
 def _num(w, T, shape):
     e = 1e-5
     return np.array([(rollout(w + e * d, T, shape)[2] - rollout(w - e * d, T, shape)[2]) / (2 * e) for d in np.eye(2)])
@@ -53,65 +58,71 @@ assert _g.shape == (2,), "gradient should return two numbers, one for each weigh
 assert np.any(_g != 0), "gradient still returns zero. Fill in the three TODOs."
 for _w, _T, _k in ((np.zeros(2), 2, 1.5), (np.zeros(2), 12, 1.5), (np.array([-2.0, -1.0]), 3, 1.5), (np.array([-2.5, -1.5]), 25, 1.5), (np.array([0.4, -0.7]), 15, -1.5)):
     _g, _n = np.asarray(gradient(_w, _T, _k), float), _num(_w, _T, _k)
-    assert np.allclose(_g, _n, rtol=1e-3, atol=1e-6), f"With w = {_w} and T = {_T}, nudging the weights gives a slope of {np.round(_n, 4)}, but gradient returns {np.round(_g, 4)}. " + ("Your version is right for w = 0, so look at the path through the policy: a later action changes when its state changes." if _w.any() else "Check dJda and the three parts of lam.")
+    assert np.allclose(_g, _n, rtol=1e-3, atol=1e-6), f"With w = {_w} and T = {_T}, nudging the weights gives a slope of {np.round(_n, 4)}, but gradient returns {np.round(_g, 4)}. " + ("Your version is right for w = 0, where every action is 0. So look at the two parts that vanish there: ra in dJda, and the path through the policy, dJda * w, in lam." if _w.any() else "Check dJda and the three parts of lam.")
 print("Correct. Your backward pass agrees with small nudges of the weights.")
 `,
 after:'On the ridge, 20 steps give a gradient about 700 times larger than 5 steps. In the groove it stops growing, because the ball forgets where it was. The training loop caps the length of each step. Remove the cap: the first step jumps to weights near (-20, -4), and after 300 steps the reward is still about twice as bad.'},
 
-branch:{wrong:[[['t = rng.integers(0, T, size=n)','t = np.zeros(n, int)']],[['A = policy(S)','A = policy(S, "old")']],[['        S = S2\n','        S = runs[rng.integers(0, len(runs), size=n), rng.integers(0, T, size=n)]\n']]],
-title:'Short rollouts that branch off real states',task:'Fill in `imagine`. Pick `n` random states from the real runs (any run, any time step from 0 to `T-1`). From each of them, play `k` steps of the **new** policy inside the model `f`. Return all imagined moves as three arrays `S, A, S2` with `n * k` rows. All calls work on whole batches.',
-hint:['runs has the shape (number of runs, T + 1, 2). With two arrays of random indices i and t, runs[i, t] gives n states at once.','Each next step starts where the last one ended, inside the model. Collect S, A, S2 in lists and stack them at the end.','i = rng.integers(0, len(runs), size=n); t = rng.integers(0, T, size=n); S = runs[i, t]; then k times: A = policy(S); S2 = f(S, A); store; S = S2'],
+branch:{wrong:[[['t = rng.integers(0, T, size=n)','t = np.zeros(n, int)']],[['return CM * np.linalg.norm(model - world, axis=2).mean(1)[1:]','return CM * np.linalg.norm((model - world).mean(1), axis=1)[1:]']],[['bad = np.flatnonzero(err > tol)\n    return int(bad[0]) if len(bad) else len(err)','return int(np.sum(err <= tol))']]],
+title:'How many steps may you imagine?',task:'A model was learned from five runs of the **old** policy. How long may the **new** policy run inside it? `play(step, S, k)` makes `k` moves from every state in `S`, in the model (`step = f`) or in the real world (`step = real`). Fill in three pieces. `branch`: pick `n` random states from the real runs. `drift`: the average distance between model and world after each move, in cm. `longest`: how many moves stay within a tolerance.',
+hint:['runs has the shape (number of runs, T + 1, 2). With two arrays of random indices i and t, runs[i, t] gives n states at once.','model - world has the shape (k + 1, n, 2). Take the length over the last axis first, then the average over the n starts. Row 0 is the start itself, where both agree, so leave it out.','return runs[rng.integers(0, len(runs), size=n), rng.integers(0, T, size=n)];  return CM * np.linalg.norm(model - world, axis=2).mean(1)[1:];  bad = np.flatnonzero(err > tol); return int(bad[0]) if len(bad) else len(err)'],
 starter:r`import numpy as np
 import lab
-from lab12 import CM, T, learn_model, policy, real
+from lab12 import CM, T, learn_model, play, real
 
-def imagine(f, runs, n, k, rng):
-    """n rollouts of k steps in the model f, from random real states. Returns S, A, S2 with n * k rows each."""
-    # TODO 1: n random states out of runs
-    S = np.tile([-1.65, 0.0], (n, 1))
-    out = []
-    for _ in range(k):
-        # TODO 2: one step of the new policy in the model, stored as (S, A, S2)
-        A = np.zeros((n, 2))
-        S2 = S
-        out.append((S, A, S2))
-        # TODO 3: go on from where this step ended
+def branch(runs, n, rng):
+    """n random real states: any run, any time step from 0 to T - 1. Returns shape (n, 2)."""
+    return np.tile(runs[0, 0], (n, 1))              # TODO 1
 
-    return [np.vstack(c) for c in zip(*out)]
+def drift(f, S, k):
+    """Average distance in cm between model and world after 1, 2, ... k moves. Returns k numbers."""
+    model, world = play(f, S, k), play(real, S, k)  # each has the shape (k + 1, n, 2), the starts come first
+    return np.zeros(k)                              # TODO 2
+
+def longest(err, tol):
+    """err[0] is the error after 1 move. The number of moves before err goes above tol for the first time."""
+    return 0                                        # TODO 3
 
 rng = np.random.default_rng(0)
-f, runs = learn_model(5, rng)                  # five real runs of the old policy: 200 real steps
-print("  k   imagined steps   model error at the end (cm)")
-for k in (1, 2, 5, 10, 20):
-    S, A, S2 = imagine(f, runs, 200, k, rng)
-    start, sim = S[:200], S[:200]
-    for _ in range(k):                         # the same policy from the same states in the real world
-        sim = real(sim, policy(sim))
-    print(f"{k:3d}   {len(S):14d}   {CM * np.linalg.norm(S2[-200:] - sim, axis=1).mean():10.2f}")
+f, runs = learn_model(5, rng)                       # five real runs of the old policy: 200 real steps
+first = np.tile(runs[0, 0], (300, 1))               # 300 times the state where every run begins
+S = branch(runs, 300, rng)
+print("error in cm after     1     5    10    20 moves      moves within 0.5, 1 and 2 cm")
+for name, start in (("from the start", first), ("from real states", S)):
+    err = drift(f, start, 40)
+    print(f"{name:17s}" + "".join(f"{err[k - 1]:6.2f}" for k in (1, 5, 10, 20)) + "            ", [longest(err, tol) for tol in (0.5, 1, 2)])
 lab.show(runs[0], "black")
-S, A, S2 = imagine(f, runs, 1, 10, rng)
-lab.show(np.vstack([S, S2[-1:]]), "red")
+for path in play(f, S[:6], 8).swapaxes(0, 1):       # six short imagined runs
+    lab.show(path, "red")
 `,
-solution:[['S = np.tile([-1.65, 0.0], (n, 1))','t = rng.integers(0, T, size=n)\n    S = runs[rng.integers(0, len(runs), size=n), t]'],['A = np.zeros((n, 2))\n        S2 = S','A = policy(S)\n        S2 = f(S, A)'],['        # TODO 3: go on from where this step ended\n','        S = S2\n']],
+solution:[['return np.tile(runs[0, 0], (n, 1))              # TODO 1','i = rng.integers(0, len(runs), size=n)\n    t = rng.integers(0, T, size=n)\n    return runs[i, t]'],['return np.zeros(k)                              # TODO 2','return CM * np.linalg.norm(model - world, axis=2).mean(1)[1:]'],['return 0                                        # TODO 3','bad = np.flatnonzero(err > tol)\n    return int(bad[0]) if len(bad) else len(err)']],
 check:r`
 import numpy as np
 _f, _runs = learn_model(4, np.random.default_rng(7))
-_S, _A, _Q = imagine(_f, _runs, 300, 4, np.random.default_rng(1))
-assert _S.shape == _A.shape == _Q.shape == (1200, 2), f"300 rollouts of 4 steps give 1200 rows in each array. I got {_S.shape}, {_A.shape}, {_Q.shape}."
-_all = _runs[:, :T].reshape(-1, 2)
-_d = np.linalg.norm(_S[:300, None] - _all[None], axis=2)
-assert _d.min(1).max() < 1e-9, "The first 300 rows of S should be states out of the real runs, at time steps 0 to T-1."
-assert len(np.unique(_d.argmin(1))) > 80, f"The rollouts should branch off everywhere in the data. Yours start from only {len(np.unique(_d.argmin(1)))} different states."
-assert np.allclose(_A, policy(_S)), "The action has to come from the new policy, policy(S), in every imagined state."
-assert np.allclose(_Q, _f(_S, _A)), "S2 should be what the model f predicts for S and A."
-assert np.allclose(_S[300:], _Q[:-300]), "Every step should begin where the step before ended. Yours jumps somewhere else in between."
-print("Correct. 200 real steps can be turned into thousands of short imagined ones.")
+_S = np.asarray(branch(_runs, 400, np.random.default_rng(1)), float)
+assert _S.shape == (400, 2), f"branch(runs, 400, rng) should return 400 states with 2 numbers each. Yours has the shape {_S.shape}."
+_d = np.linalg.norm(_S[:, None, None] - _runs[None], axis=3).reshape(400, -1)
+assert _d.min(1).max() < 1e-9, "Every start should be a state out of the real runs."
+_i, _t = np.unravel_index(_d.argmin(1), (4, T + 1))
+assert len(np.unique(_t)) > 30, f"The starts should be spread over the whole task. Yours use only {len(np.unique(_t))} of the 40 time steps. Draw a time step for each start."
+assert _t.max() < T, "Row T is the state after the last move, where the run is over. Draw the time step from 0 to T - 1."
+assert len(np.unique(_i[_t > 0])) == 4, "Draw the run at random too. Yours never uses some of the runs."
+assert len(np.unique(_d.argmin(1))) > 110, "Draw a run and a time step for each start separately. Yours repeats the same few pairs."
+_M, _W = play(_f, _S, 7), play(real, _S, 7)
+_ref, _e = CM * np.linalg.norm(_M - _W, axis=2).mean(1), np.asarray(drift(_f, _S, 7), float)
+assert _e.shape == (7,), f"drift with k = 7 should return 7 numbers, one after each move. Yours has the shape {_e.shape}. The start itself does not count."
+assert not np.allclose(CM * _e, _ref[1:]), "Your distances are in scene units. Multiply by CM to get centimeters."
+assert np.allclose(_e, _ref[1:]), f"After 7 moves the average distance should be {_ref[7]:.2f} cm, yours is {_e[-1]:.2f}. Take the length of model - world for each start first, and then average. Otherwise errors to the left and to the right cancel."
+for _err, _tol, _n in (([0.1, 0.2, 0.5, 0.9], 0.5, 3), ([0.2, 0.7, 0.4, 0.3], 0.5, 1), ([2.0, 3.0], 1, 0), ([0.1, 0.2], 1, 2)):
+    _g = longest(np.array(_err), _tol)
+    assert _g == _n, f"For the errors {_err} and a tolerance of {_tol}, the answer is {_n}. Yours is {_g}. Stop at the first error above the tolerance, also if a later one is smaller."
+print("Correct. Now you can read off how long an imagined run may be.")
 `,
-after:'Look at the last column: one step is nearly exact and twenty steps are off by about 3 cm. An algorithm like MBPO trains an off-policy method such as SAC on these rows. The slides advise to throw them away and make new ones each time the model changes.'},
+after:'Judged from the start alone, 16 moves look safe if 1 cm is acceptable. That tests a single path. From states all over the task it is 10 moves, and after 20 moves the error is about 3 cm. So measure the error in the states where the imagined runs will begin. On a real arm you cannot replay the new policy everywhere. Play recorded actions through the model and compare with what really followed, in runs that the model was not trained on.'},
 
-dyna:{wrong:[[['s_, a_ = keys[rng.integers(len(keys))]','s_, a_ = s, a']],[['        n_, r_, d_ = model[(s_, a_)]\n','        n_, r_, d_ = model[(s_, a_)]; continue\n']],[['(0 if done else Q[n].max())','(0 if done else Q[s].max())']]],
-title:'Dyna-Q: think 50 times per step',task:'Fill in three pieces of Dyna. `update`: one Q-learning step without a discount, $Q(s,a)\\leftarrow Q(s,a)+\\alpha[r+\\max_{a\'}Q(n,a\')-Q(s,a)]$, with nothing after the end of a run. In `episode`: store what happened in the dictionary `model`. Then replay `K` random remembered moves with the same `update`.',
-hint:['A dictionary entry model[(s, a)] = (n, r, done) is the whole learned model. In this world the same move always has the same result.','For one replay, take a random key out of list(model), look up what followed, and call update with it.','Q[s, a] += ALPHA * (r + (0 if done else Q[n].max()) - Q[s, a]);  model[(s, a)] = (n, r, done);  s_, a_ = keys[rng.integers(len(keys))]; n_, r_, d_ = model[(s_, a_)]; update(Q, s_, a_, r_, n_, d_)'],
+dyna:{wrong:[[['s_, a_ = keys[rng.integers(len(keys))]','s_, a_ = s, a']],[['        n_, r_, d_ = model[(s_, a_)]\n','        n_, r_, d_ = model[(s_, a_)]; continue\n']],[['(0 if done else Q[n].max())','(0 if done else Q[s].max())']],[['n_, r_, d_ = model[(s_, a_)]','n_, r_, d_ = grid_step(s_, a_)']]],
+title:'Dyna-Q: think 50 times per step',task:'Fill in three pieces of Dyna. `update`: one Q-learning step without a discount, $Q(s,a)\\leftarrow Q(s,a)+\\alpha[r+\\max_{a\'}Q(n,a\')-Q(s,a)]$, with nothing after the end of a run. In `episode`: store what happened in the dictionary `model`, as `model[(s, a)] = (n, r, done)`. Then replay `K` random remembered moves with the same `update`. The replay must not ask `grid_step`, which is the real world.',
+hint:['A dictionary entry model[(s, a)] = (n, r, done) is the whole learned model. In this world the same move always has the same result.','For one replay, take a random key out of list(model), look up what followed, and call update with it.','Q[s, a] += ALPHA * (r + (0 if done else Q[n].max()) - Q[s, a]);  model[(s, a)] = (n, r, done);  keys = list(model); then K times: s_, a_ = keys[rng.integers(len(keys))]; n_, r_, d_ = model[(s_, a_)]; update(Q, s_, a_, r_, n_, d_)'],
 starter:r`import numpy as np
 from lab12 import START, grid_step
 
@@ -151,12 +162,15 @@ update(_Q, 0, 2, -1.0, 1, True)
 assert abs(_Q[0, 2] + 1.25) < 1e-9, "When done is True, nothing follows: the target is r alone."
 _rng, _Q, _m = np.random.default_rng(1), np.zeros((40, 4)), {}
 _n = episode(_Q, _m, 0, _rng)
-assert len(_m) > 20 and all(tuple(_m[k])[0] == grid_step(*k)[0] for k in _m), "model should have one entry (n, r, done) for every tile and move that was tried."
-_log, _up = [], update
+assert len(_m) > 20 and all(tuple(_m[k]) == grid_step(*k) for k in _m), "model should have one entry model[(s, a)] = (n, r, done) for every tile and move that was tried."
+_log, _up, _gs, _c = [], update, grid_step, [0]
+def grid_step(s, a):
+    _c[0] += 1; return _gs(s, a)
 def update(Q, s, a, r, n, done):
     _log.append((int(s), int(a), n, r, done)); _up(Q, s, a, r, n, done)
 _rng, _Q, _m = np.random.default_rng(1), np.zeros((40, 4)), {}
-_n = episode(_Q, _m, 7, _rng); update = _up
+_n = episode(_Q, _m, 7, _rng); update, grid_step = _up, _gs
+assert _c[0] == _n, f"Imagined moves must not use the real world. This run had {_n} real steps, and grid_step was called {_c[0]} times. Look up what followed in model."
 assert len(_log) == 8 * _n, f"With K = 7 there are 8 updates per real step: one real and seven imagined. I counted {len(_log) / _n:.1f}."
 _im = _log[-7:]
 assert len({q[:2] for q in _im}) > 2, "The replayed moves should be drawn at random from everything in model, not only the last move."
@@ -171,9 +185,9 @@ for _K in (0, 50):
 assert _r[50] < 0.5 * _r[0], f"In runs 3 to 6, K = 50 should need less than half the real steps of K = 0. Yours: {_r[50]:.0f} against {_r[0]:.0f}."
 print(f"Correct. Runs 3 to 6 take {_r[50]:.0f} real steps on average with K = 50, and {_r[0]:.0f} without imagination.")
 `,
-after:'The real robot does the same number of moves per run at the beginning. What changes is how fast it stops wasting them. In a big world, the table becomes a network, and the remembered moves come from a learned model that can also predict moves nobody tried.'},
+after:'Each real step costs as much as before. With imagined updates the arm learns more from it, and this already shortens the first run (94 steps with K = 50, 157 without). In a big world, the table becomes a network, and the remembered moves come from a learned model that can also predict moves nobody tried.'},
 
-sf:{wrong:[[['phi + (0 if done else GAMMA * P[n, pi[n]])','phi + (0 if done else P[n, pi[n]])']],[['np.max([P @ w for P in PSI], 0).argmax(1)','PSI[int(np.argmax([(P @ w).max(1).mean() for P in PSI]))].dot(w).argmax(1)']],[['np.linalg.lstsq(F, R, rcond=None)[0]','np.ones(3)']]],
+sf:{wrong:[[['phi + (0 if done else GAMMA * P[n, pi[n]])','phi + (0 if done else P[n, pi[n]])']],[['np.max([P @ w for P in PSI], 0).argmax(1)','PSI[int(np.argmax([(P @ w).max(1).mean() for P in PSI]))].dot(w).argmax(1)']],[['np.linalg.lstsq(F, R, rcond=None)[0]','np.ones(3)']],[['GAMMA * P[n, pi[n]]','GAMMA * P[n, pi[s]]']]],
 title:'Old policies, new reward: successor features',task:'Two old policies bring a part to tray A or tray B and ignore a spill in between. Fill in `successor`: repeat $\\psi(s,a)=\\phi+\\gamma\\,\\psi(n,\\pi(n))$, with nothing after the end. Fill in `fit_reward`: find $w$ with $\\phi^\\top w\\approx r$ by least squares from a few rewards. Fill in `combine`: on every tile, take the move with the highest $\\psi^\\top w$ over **both** policies.',
 hint:['One sweep goes over all tiles and moves: n, phi, done = tray_step(s, a). The new psi[s, a] is phi plus gamma times psi at the next tile, with the move that pi makes there.','np.linalg.lstsq(F, R, rcond=None)[0] solves the least squares problem. P @ w turns the array (tiles, moves, 3) into (tiles, moves).','P[s, a] = phi + (0 if done else GAMMA * P[n, pi[n]]);  w = np.linalg.lstsq(F, R, rcond=None)[0];  np.max([P @ w for P in PSI], 0).argmax(1)'],
 starter:r`import numpy as np
@@ -221,6 +235,12 @@ assert abs(_P[32, 0, 0] - 0.9 ** 3) < 1e-6, f"From tile 32, policy A reaches the
 assert _P[37, 0, 2] > 1, "From tile 37, policy A crosses two spill tiles. The third feature should count them, with a discount."
 _L = successor(np.full(40, 3))
 assert np.allclose(_L[37, 3], 0), "A policy that always moves left never leaves the front row from tile 37, so all its features there should be 0. After the first move, use the move that pi makes, not the best one."
+_z = np.random.default_rng(1).integers(4, size=40); _Q = successor(_z)
+for _s, _a in ((21, 2), (9, 1), (27, 0), (14, 3), (30, 1), (17, 0)):
+    _t, _b, _d, _c, _x = _s, _a, False, 1.0, np.zeros(3)
+    while not _d and _c > 1e-9:
+        _t, _f, _d = tray_step(_t, _b); _x = _x + _c * _f; _c *= 0.9; _b = _z[_t]
+    assert np.allclose(_Q[_s, _a], _x, atol=0.03), f"For a policy with random moves, psi at tile {_s} and move {_a} should be {np.round(_x, 2)}. Yours is {np.round(_Q[_s, _a], 2)}. The second move is made on the next tile n, so it is pi[n]."
 _g = np.random.default_rng(3); _F = _g.normal(size=(30, 3)); _w = np.array([0.7, -0.4, 1.3])
 assert np.allclose(fit_reward(_F, _F @ _w), _w, atol=1e-6), "fit_reward should find the weights that turn the features into the rewards."
 _Z = [_P, successor(best_policy(np.array([0, 1.0, 0])))]
@@ -275,6 +295,7 @@ from itertools import product
 _rng = np.random.default_rng(5); _X, _V, _O = tunnel_run(_rng)
 _B = np.asarray(history(_O), float)
 assert _B.shape == (len(_O), 60), "history should return one row of 60 numbers for each reading."
+assert np.all(np.isfinite(_B)), "At some reading the belief is 0 everywhere, so dividing by the sum gives nan. Push b through the dynamics, b @ P, before every reading after the first."
 assert np.allclose(_B.sum(1), 1), "Every belief has to add up to 1. Divide by the sum after each reading."
 assert np.allclose(_B[0], single(_O)[0]), "After the first reading there is no history yet, so the belief equals the one from a single reading."
 _a = likelihood(3) / 60; _a = (_a @ P) * likelihood(4); _a = (_a @ P) * likelihood(6); _a /= _a.sum()
