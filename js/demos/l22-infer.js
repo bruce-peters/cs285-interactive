@@ -1,0 +1,35 @@
+// Clip 5: meta-RL as inference. Keep a belief about where the hidden hole is, sample a guess, act on it, update.
+import {THREE,C,rng,Arm,chart} from '../stage.js';import {surface,ramp} from '../kit.js';import {fly} from './l22-fly.js';import * as O from './l22-infer.sim.js';import {sigs,tries} from './l22-tables.sim.js';
+export default function inferDemo(st,ui){
+  st.table();const arm=new Arm(st);arm.grip=.004;const tool=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.3,20),new THREE.MeshStandardMaterial({color:0x30363a,roughness:.4,metalness:.5}));tool.castShadow=true;st.scene.add(tool);
+  const hill=surface(st,{x:O.X,z:O.Z,n:56}),ring=st.mesh(new THREE.TorusGeometry(O.HIT,.018,10,40),C.ink,[0,.03,0]);ring.rotation.x=-Math.PI/2;const lh=st.label('hidden hole',[0,.05,0]),lx=st.label('',[0,1,0]),marks=st.group();lx.on=false;
+  let p={},z=[1,0],b=null,T=[],u=rng(1),seed=1,sig='',busy=false,done=false,next=null;
+  // the settings in the words of the simulation. The hole comes from the same place as the prior says.
+  const view=q=>({...q,how:q.avg?'mean':'sample',prior:q.old?'arc':'flat',task:q.old?'arc':'flat',sensor:q.hit?'hit':'dist'});
+  const mx=()=>{let m=0;for(const v of b)m=Math.max(m,v);return m};
+  function paint(){const m=mx(),dx=(O.X[1]-O.X[0])/O.NX,dz=(O.Z[1]-O.Z[0])/O.NZ,at=(x,y)=>{const i=Math.max(0,Math.min(O.NX-1,Math.floor((x-O.X[0])/dx))),j=Math.max(0,Math.min(O.NZ-1,Math.floor((y-O.Z[0])/dz)));return b[j*O.NX+i]/m};
+    const smooth=(x,y)=>(at(x-dx/2,y-dz/2)+at(x+dx/2,y-dz/2)+at(x-dx/2,y+dz/2)+at(x+dx/2,y+dz/2))/4,flat=T.length===0&&p.prior==='flat',high=(x,y)=>.012+(flat?.04:.3*smooth(x,y));hill.set(high,(x,y)=>ramp(flat?.45:Math.min(1,.04+smooth(x,y))));
+    // the ring lies on top of the belief, so it is always visible
+    let y=0;for(let i=0;i<24;i++)y=Math.max(y,high(z[0]+O.HIT*Math.cos(i*Math.PI/12),z[1]+O.HIT*Math.sin(i*Math.PI/12)));ring.position.y=y+.02;
+    marks.wipe();T.forEach((t,i)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.02,20),new THREE.MeshBasicMaterial({color:C.red}));m.position.set(t.x[0],.36,t.x[1]);marks.add(m);st.line([[t.x[0],.02,t.x[1]],[t.x[0],.36,t.x[1]]],{color:C.red,width:2,parent:marks})})}
+  function reset(){u=rng(seed*13+5);z=O.newTask(p.task,u);b=O.prior(p.prior);T=[];busy=false;done=false;next=null;lx.on=false;ring.position.set(z[0],.03,z[1]);lh.pos.set(z[0],.02,z[1]+.4);paint();arm.job=null}
+  function go(){if(busy||done)return;busy=true;lx.on=false;const x=p.how==='mean'?O.mean(b):O.sample(b,u);next={x,r:O.read(p.sensor,x,z,+p.sig,u)};fly(arm,[[x[0],.5,x[1]]],{once:true})}
+  function land(){b=O.update(b,p.sensor,next.r,next.x,+p.sig);T.push(next);done=O.dist(next.x,z)<O.HIT;lx.text(done?'found it':p.sensor==='hit'?'miss':`reads ${(18.5*Math.max(0,next.r)).toFixed(0)} cm`);lx.pos.set(next.x[0],1.35,next.x[1]);lx.on=true;busy=false;paint();ui.refresh()}
+  const avg=q=>{const k=q.prior+q.sensor+q.how,v=tries[k];if(q.sensor==='hit')return v;let i=1;while(i<sigs.length-1&&+q.sig>sigs[i])i++;const t=(q.sig-sigs[i-1])/(sigs[i]-sigs[i-1]);return v[i-1]+(v[i]-v[i-1])*Math.max(0,t)};
+  let auto=0;
+  return{
+    controls:[{id:'avg',type:'toggle',label:'Go to the average guess',value:false},{id:'old',type:'toggle',label:'Prior from old fixtures',value:false},{id:'hit',type:'toggle',label:'Only feel hit or miss',value:false},
+      {id:'sig',label:'Noise in the reading',min:.02,max:.6,step:.02,value:.1,fmt:v=>(18.5*v).toFixed(1)+' cm'},{id:'go',type:'button',go:1,label:'Next try',run:go,disabled:()=>done},{id:'new',type:'button',label:'New hole',run(){seed++;reset()}}],
+    steps:[
+      {text:'A hole is hidden under a cover (black ring, only you can see it). Where it is, is the <b>task</b> $z$. Yellow shows the belief $p(z)$: flat, so it could be anywhere. Press <b>Next try</b>. The robot picks a spot, reads roughly how far the hole is, and the belief becomes a ring around the spot.',set:{avg:false,old:false,hit:false,sig:.1},run(){seed=2;sig=''}},
+      {text:'Keep pressing <b>Next try</b>. Each time the robot <i>samples</i> one place from the belief and goes there as if it were the truth. Two rings cross in at most two places, and a third try settles it. It takes 3.6 tries on average.',set:{avg:false,old:false,hit:false,sig:.1},run(){seed=3;sig='';auto=2}},
+      {text:'Now it goes to the <i>average</i> of the belief. After the first try the belief is a ring, and the average of a ring is its centre. That is where it just was, so it learns nothing new. Press <b>Next try</b> a few times. Sampling commits to one guess, and that is what makes it explore.',set:{avg:true,old:false,hit:false,sig:.1},run(){seed=4;sig='';auto=3}},
+      {text:'Earlier fixtures always had the hole near one half circle. A learned prior starts there, and 2.3 tries are enough on average. This is what meta-training adds: it learns the prior and how to read the tries.',set:{avg:false,old:true,hit:false,sig:.1},run(){seed=5;sig='';auto=1}},
+      {text:'A poorer sensor: only hit or miss. A miss just clears a small disc, so the robot checks one guess after the other. That takes about 6 tries, and about 26 with the flat prior. How fast you can learn a task depends on what a try tells you.',set:{avg:false,old:true,hit:true,sig:.1},run(){seed=6;sig='';auto=3}},
+      {text:'Your turn. Distance readings again, flat prior. How much noise can the reading have before the robot needs 7 tries on average? And how much with the learned prior before it needs 4?',set:{avg:false,old:false,hit:false,sig:.1},run(){seed=8;sig='';auto=1}}],
+    update(q){p=q=view(q);const s=[q.how,q.prior,q.task,q.sensor,q.sig,seed].join();if(s!==sig){sig=s;const a=auto;reset();for(let i=0;i<a&&!done;i++){const x=q.how==='mean'?O.mean(b):O.sample(b,u),r=O.read(q.sensor,x,z,+q.sig,u);b=O.update(b,q.sensor,r,x,+q.sig);T.push({x,r});done=O.dist(x,z)<O.HIT}auto=0;if(a){paint();const t=T.at(-1);lx.text(done?'found it':q.sensor==='hit'?'miss':`reads ${(18.5*Math.max(0,t.r)).toFixed(0)} cm`);lx.pos.set(t.x[0],1.35,t.x[1]);lx.on=true;fly(arm,[[t.x[0],.5,t.x[1]]],{once:true})}else fly(arm,[[0,.95,.2]],{once:true})}},
+    frame(dt){arm.drive(dt);tool.position.set(arm.pos.x,arm.pos.y-.1,arm.pos.z);if(busy&&arm.job?.done)land()},
+    live(q){q=view(q);const h=O.bits(b),h0=O.bits(O.prior(q.prior)),a=avg(q),t=T.at(-1),v=t&&(q.sensor==='hit'?String(t.r):(18.5*t.r).toFixed(0)+String.raw`\text{ cm}`);
+      return{big:[[T.length,(T.length===1?'try':'tries')+(done?', found it':' so far')],[Math.round(2**h*3.4*2.1/(O.NX*O.NZ)*342)+' cm²','area that is still plausible'],[a==null?'–':a>=30?'over 30':a.toFixed(1),'tries needed on average',a>12]],
+      tex:t?String.raw`p(z\mid x_{1:${T.length}},r_{1:${T.length}})\ \propto\ p(z)\prod_{i=1}^{${T.length}}p(r_i\mid x_i,z),\qquad r_{${T.length}}=${v}`:String.raw`z\sim p(z),\qquad\text{act as if }z\text{ were right},\qquad p(z\mid x,r)\ \propto\ p(z)\,p(r\mid x,z)`,note:q.how==='mean'&&T.length>2&&!done?'The tries pile up on almost the same spot.':''}}}}
+inferDemo.view={eye:[0,5,4.3],look:[0,.36,-.2]};

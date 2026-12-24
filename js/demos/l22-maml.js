@@ -1,0 +1,31 @@
+// Clip 4: MAML against plain pretraining. One small network, eight new goals, a few gradient steps.
+import {THREE,C,rng,Arm,chart} from '../stage.js';import {ball} from '../kit.js';import {fly} from './l22-fly.js';import {init,goal,reach,add,adapt,sampled,miss,avg,AN,START} from './l22-maml.sim.js';import {maml,pre} from './l22-tables.sim.js';
+const W={maml:Float64Array.from(maml),pre:Float64Array.from(pre),rand:init(rng(6))},CM=18.5,IN=q=>Math.abs(q[0])<1.95&&q[1]>-1.35&&q[1]<1.3,TRIES=[10,20,50,0],memo=new Map();
+export default function mamlDemo(st,ui){
+  st.table();const arm=new Arm(st);arm.grip=.004;const L=st.group(),pins=AN.map(a=>{const g=goal(a),m=st.mesh(new THREE.TorusGeometry(.09,.022,10,28),C.yellow,[g[0],.02,g[1]]);m.rotation.x=-Math.PI/2;return m}),big=st.mesh(new THREE.TorusGeometry(.15,.035,12,32),C.yellow,[0,.03,0]);big.rotation.x=-Math.PI/2;
+  const lg=st.label('new goal',[0,.3,0]);st.label('start',[START[0]+.36,.05,START[1]+.12]);ball(st,[START[0],.05,START[1]],{color:C.ink,r:.05});let p={},seed=1,sig='',path=[],off=false,cur=null;
+  // cut a path where it leaves the table, so the arm never goes there
+  const cut=P=>{const i=P.findIndex(q=>!IN(q));return i<0?[P,false]:[P.slice(0,Math.max(1,i)),true]};
+  const step=(w,g,q,u)=>add(w,+TRIES[q.tries]?sampled(w,g,TRIES[q.tries],u):reach(w,g).G,+q.al);
+  const run=(q,g,n,u)=>{let w=W[q.init];for(let i=0;i<n;i++)w=step(w,g,q,u);return w};
+  const curve=(m,q)=>{const k=[m,q.al,q.tries].join();if(!memo.has(k))memo.set(k,[0,1,2,3,4,5].map(n=>{let s=0;AN.forEach((a,i)=>{const g=goal(a);s+=Math.min(60,CM*miss(run({...q,init:m},g,n,rng(50+i)),g))});return[n,s/AN.length]}));return memo.get(k)};
+  let down;const cv=st.r.domElement;cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+  cv.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=cv.getBoundingClientRect(),q=new THREE.Raycaster();q.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),st.cam);const c=q.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());if(!c)return;const d=AN.map(a=>{const g=goal(a);return Math.hypot(g[0]-c.x,g[1]-c.z)}),i=d.indexOf(Math.min(...d));if(d[i]<.35)ui.set({g:i})});
+  return{
+    controls:[{id:'init',type:'choice',label:'Start weights',value:'pre',options:[['pre','Plain pretraining'],['maml','MAML'],['rand','Not trained']]},{id:'n',label:'Gradient steps on the new goal',min:0,max:5,step:1,value:0},{id:'al',label:'Step size α',min:.02,max:.6,step:.02,value:.1,fmt:v=>(+v).toFixed(2)},
+      {id:'tries',label:'Tries per gradient step',min:0,max:3,step:1,value:3,fmt:v=>TRIES[v]||'exact'}],
+    steps:[
+      {text:'Nine possible goals lie on a half circle. The network sees only where the gripper is, not the goal. This one was pretrained to do well on average over all goals. The best single answer to that is to stop in the middle, and so it does, whatever the goal is.',set:{init:'pre',n:0,al:.1,g:1,tries:3}},
+      {text:'Now give it one goal and take one gradient step on the reward. Thin red lines show the same for the other goals (click a ring to pick another one). The policy hardly moves. Its weights were chosen to be good <i>before</i> the step, and nothing made them easy to change.',set:{init:'pre',n:1,al:.1,g:1,tries:3}},
+      {text:'MAML weights, before any step. The arm goes to no goal at all and is farther off on average than plain pretraining. If you stop here, MAML looks worse.',set:{init:'maml',n:0,al:.1,g:1,tries:3}},
+      {text:'One gradient step from the MAML weights. All nine policies land on their goals. These weights were trained for the reward <i>after</i> the step. That is the whole idea of $J_i(\\theta+\\alpha\\nabla J_i(\\theta))$.',set:{init:'maml',n:1,al:.1,g:1,tries:3}},
+      {text:'So far the gradient was exact. A real arm must estimate it from tries, here 20 noisy reaches per step. One step still gets much closer than plain pretraining does, but no longer hits exactly.',set:{init:'maml',n:1,al:.1,g:1,tries:1}},
+      {text:'Your turn. Give plain pretraining its best chance: exact gradient, and tune $\\alpha$ for one step. How close does it get on average? Then take a second step with the same $\\alpha$.',set:{init:'pre',n:1,al:.1,g:1,tries:3}}],
+    update(q){p=q;q.g??=1;const s=JSON.stringify(q);if(s===sig)return;sig=s;L.wipe();AN.forEach((a,i)=>{const g=goal(a),w=run(q,g,+q.n,rng(50+i)),[P,o]=cut(reach(w).pts);pins[i].visible=i!==+q.g;st.line(P.map(c=>[c[0],.03,c[1]]),{color:C.red,width:i===+q.g?7:2,opacity:i===+q.g?1:.65,parent:L});if(i===+q.g){path=P;off=o;cur=CM*miss(w,g);big.position.set(g[0],.03,g[1]);lg.pos.set(g[0],.32,g[1])}});fly(arm,path.map(c=>[c[0],.14,c[1]]),{pause:1.6})},
+    frame(dt){arm.drive(dt)},
+    live(q){const a=curve(q.init,q)[+q.n][1],f=v=>v>=60?'60+ cm':v.toFixed(1)+' cm',tr=TRIES[q.tries];return{big:[[off?'off the table':f(cur),'from this goal',cur>5],[f(a),'average over all nine goals',a>5],!+q.n?[0,'tries on the new goal']:tr?[tr*q.n,'tries on the new goal']:['exact','gradient, as if from endless tries']],
+      tex:q.init==='maml'?String.raw`\theta=\arg\max_\theta\sum_i J_i\big(\theta+0.1\,\nabla_\theta J_i(\theta)\big)\ \xrightarrow{\ ${q.n}\text{ step${+q.n===1?'':'s'}}\ }\ \theta'=\theta+${(+q.al).toFixed(2)}\,\nabla_\theta J_{new}(\theta)`:q.init==='pre'?String.raw`\theta=\arg\max_\theta\sum_i J_i(\theta)\ \xrightarrow{\ ${q.n}\text{ step${+q.n===1?'':'s'}}\ }\ \theta'=\theta+${(+q.al).toFixed(2)}\,\nabla_\theta J_{new}(\theta)`:String.raw`\theta=\text{random}\ \xrightarrow{\ ${q.n}\text{ step${+q.n===1?'':'s'}}\ }\ \theta'=\theta+${(+q.al).toFixed(2)}\,\nabla_\theta J_{new}(\theta)`,
+      note:off?'The step was too big and the reach leaves the table. The arm stops at the edge.':''}},
+    plotLabel:'Average distance to the goal against gradient steps',
+    plot(svg,q){chart(svg,{x:[0,5],y:[0,40],xl:'gradient steps on the new goal',yl:'average distance to the goal, cm',mark:+q.n,series:[{pts:curve('pre',q),color:'currentColor',label:'pretraining',dash:1},{pts:curve('maml',q),color:'var(--red)',label:'MAML'}]})}}}
+mamlDemo.view={eye:[1,5.1,4.5],look:[0,.42,-.4]};
