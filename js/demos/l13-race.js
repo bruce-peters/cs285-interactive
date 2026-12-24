@@ -13,7 +13,7 @@ export default function race(st,ui){
     const shape=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xe58a83,side:THREE.DoubleSide}));shape.position.set(x,.05,0);shape.frustumCulled=false;st.scene.add(shape);
     const back=st.mesh(new THREE.BoxGeometry(.98,H,.02),0xf4f4f1,[x,.05+H/2,-.06]),tick=st.mesh(new THREE.BoxGeometry(.98,.028,.03),C.ink,[x,.05+P[i]*H,.02]),mean=st.mesh(new THREE.BoxGeometry(.5,.03,.05),C.red,[x,0,.03]),bonus=st.mesh(new THREE.BoxGeometry(.09,1,.05),C.yellow,[x,0,.05]),ball=st.mesh(new THREE.SphereGeometry(.105,28,20),C.yellow,[x,0,.12]),plate=st.mesh(new THREE.BoxGeometry(.98,.07,.5),0xd9d9d4,[x,.035,.2]);
     return{g,pos,shape,back,mean,bonus,ball,plate,lb:st.label(L[i],[x,.02,.62]),y:0,to:0}});
-  st.label('true rate (black)',[-3.2,.05+P[0]*H+.02,0]);const top=st.label('highest ball is tried next',[0,CAP*H+.42,0]);
+  st.label('true rate (black)',[-3.42,.05+P[0]*H+.02,0]);const top=st.label('highest ball is tried next',[0,CAP*H+.42,0]);
   let b=start(5),cur=null,p={},reg=0,best=0,todo=0,sig='',tick=0,kept=false;
   const knob=q=>q.rule==='eps'?+q.eps:+q.C;
   function think(){cur=pick(p.rule,b,knob(p),u);paint()}

@@ -37,12 +37,16 @@ _a = np.mean([run([0.9, 0.5, 0.1], 200, 1.0, _g) for _ in range(60)])
 assert np.isfinite(_a), "run should return one number."
 assert _a < 170, "With rates 0.9, 0.5, 0.1 the regret after 200 random tries came out near the maximum. Is total growing? Add the reward of every try to it."
 assert abs(_a - 80) < 6, f"With eps = 1 every try is random, so regret per try is 0.9 - 0.5 = 0.4 and 200 tries give about 80. You got {_a:.0f}. Check the random pick and the reward draw."
-_b = np.mean([run([0.2, 0.9, 0.5], 400, 0.1, _g) for _ in range(60)])
+_d = {round(float(run([0.5], 1, 0.0, _g)), 6) for _ in range(40)}
+assert _d == {0.5, -0.5}, "Each try pays 1 or 0, drawn with chance rates[a]. Do not add the rate itself: the robot never sees it."
+_o = np.mean([run([0.0, 0.0, 1.0], 1, 0.0, _g) for _ in range(40)])
+assert _o > 0.2, "Your very first try always hits the best grasp. The robot does not know the true rates. Choose with wins and tries only."
+_b = np.mean([run([0.2, 0.9, 0.5], 400, 0.1, _g) for _ in range(100)])
 assert _b < 70, f"With eps = 0.1 and 400 tries the average regret should be roughly 35. You got {_b:.0f}. The greedy pick should use the average wins / tries, not the number of wins, and it should happen when rng.random() is NOT below eps."
-assert _b > 21, f"Average regret {_b:.0f} is too good for eps = 0.1. Random picks alone cost about 0.1 * 0.37 * 400 = 15. Do not use the true rates to choose."
+assert _b > 17.5, f"Average regret {_b:.0f} is too low for eps = 0.1. Random picks alone cost about 0.1 * 0.37 * 400 = 15, and early mistakes add to that. Random picks must go on until the last try."
 _c = np.mean([run([0.2, 0.9, 0.5], 400, 0.5, _g) for _ in range(40)])
 assert _c > _b + 25, "More random picks should cost more over 400 tries. Is eps used?"`,
-wrong:[[['np.argmax(wins / np.maximum(tries, 1))','np.argmax(wins)']],[['rng.random() < eps','rng.random() > eps']],[['        tries[a] += 1\n','']],[['np.argmax(wins / np.maximum(tries, 1))','np.argmax(rates)']]],
+wrong:[[['np.argmax(wins / np.maximum(tries, 1))','np.argmax(wins)']],[['rng.random() < eps','rng.random() > eps']],[['        tries[a] += 1\n','']],[['np.argmax(wins / np.maximum(tries, 1))','np.argmax(rates)']],[['rng.random() < eps','t < eps * T']],[['r = float(rng.random() < rates[a])','r = rates[a]']]],
 after:'With eps = 0 the robot sticks with the first grasp that ever works, so its regret keeps growing at a steady rate. With eps = 0.3 it finds the best grasp quickly but goes on paying for random picks. Every fixed eps above 0 has regret that grows in a straight line in the end. The next clip has rules whose regret bends.'},
 
 bandit:{title:'UCB and Thompson sampling',task:'Write `pick`, one step of two rules. UCB takes $\\arg\\max_a \\hat\\mu_a+\\sqrt{2\\ln t/N(a)}$ and tries every grasp once first. Thompson draws $\\theta_a\\sim\\text{Beta}(1+\\text{wins}_a,\\,1+\\text{fails}_a)$ and takes the highest draw.',
@@ -98,7 +102,7 @@ assert abs(_p[1] - _q) < 0.035, f"With 8 of 10 and 1 of 2 wins, Thompson should 
 _p = _share([0, 0, 0], [0, 0, 0])
 assert abs(_p - 1 / 3).max() < 0.05, "Before any try, all grasps should be equally likely under Thompson sampling."`,
 wrong:[[['2 * np.log(t) / tries','2 * np.log(t) / t']],[['np.sqrt(2 * np.log(t) / tries)','np.sqrt(np.log(t) / tries)']],[['rng.beta(1 + wins, 1 + tries - wins)','(1 + wins) / (2 + tries)']],[['1 + tries - wins','1 + tries']]],
-after:'Both rules put most tries on grasp 2, the best one. Thompson has much less regret here. The constant in UCB comes from a proof that must hold for any bandit, so on an easy one it explores more than it needs to. Remember this when you copy a bonus from theory into a robot: the form is useful, the weight must be tuned.'},
+after:'Both rules put most tries on the third grasp, the best one. Thompson has much less regret here. The bonus in UCB comes from a proof that covers every bandit with rewards between 0 and 1. On an easy one it explores more than it needs to. Remember this when you copy a bonus from theory into a robot: the form is useful, the weight must be tuned.'},
 
 pseudo:{title:'Pseudo-counts from a density model',task:'The gripper position along a rail is split into 60 cells. `density` is a model that shares each visit with nearby cells. Write `pseudo_count`: get $p$ before and $p\'$ after one more visit to $s$, solve for $\\hat n$, and return $\\hat N(s)=\\hat n\\,p$.',
 hint:['You need the model at the same cell s twice: once with the old data and once with s added to the data.','np.append(data, s) gives the data after one more visit. Then the total is (1 - p2) / (p2 - p).','p = density(data, s); p2 = density(np.append(data, s), s); return (1 - p2) / (p2 - p) * p'],
@@ -174,10 +178,14 @@ assert abs(_b[0] - 2.0) < 1e-9, f"The first visit has count 1, so the bonus shou
 assert abs(_b[3] - 1.0) < 1e-9, f"After 4 visits to the same state the bonus should be 2 / sqrt(4) = 1. You got {_b[3]:.3f}."
 assert abs(hash_bonus(_A, _c, _s * 1.0001, 2.0) - 2 / np.sqrt(5)) < 1e-9, "A state that is almost the same should land on the same code. Count codes, not raw states."
 assert sum(_c.values()) == 5 and len(_c) == 1, "counts should hold one entry with 5 visits now. Update the dictionary that was passed in."
+_A2 = np.array([[1.0, 0.0], [1.0, -1.0]]); _c = defaultdict(int)
+hash_bonus(_A2, _c, np.array([1.0, 0.5]), 2.0); _z = hash_bonus(_A2, _c, np.array([1.0, 2.0]), 2.0)
+assert len(_c) == 2, "These two states lie on different sides of one of the random directions, so they need different codes. Take the signs of A @ s, not of s."
+assert abs(_z - 2.0) < 1e-9, f"A code that was never seen before should give the full bonus, 2. You got {_z:.3f}. Divide by the count of this code, not by the number of all visits."
 _c = defaultdict(int); [hash_bonus(_A, _c, _g.normal(size=5)) for _ in range(500)]
 assert 8 < len(_c) <= 2 ** 6, f"500 random states gave {len(_c)} codes. Six bits can make at most 64, and random states should use many of them. Use one bit per row of A, and keep their order."`,
-wrong:[[['tuple((A @ s > 0).astype(int))','tuple(s)']],[['beta / np.sqrt(counts[code])','beta / counts[code]']],[['tuple((A @ s > 0).astype(int))','int((A @ s > 0).sum())']],[['    counts[code] += 1\n    return beta / np.sqrt(counts[code])','    b = beta / np.sqrt(max(counts[code], 1))\n    counts[code] += 1\n    return b']]],
-after:'With 1 bit there are only two codes, so a new place easily shares one with home and gets hardly any bonus. With 64 bits nearly every small wobble near home is a new code, so the bonus there stays high. The useful range is in between, and you find it by trying. In the paper the rows of $A$ act on features of an image, often from an autoencoder, because raw pixels hash badly.'},
+wrong:[[['tuple((A @ s > 0).astype(int))','tuple(s)']],[['beta / np.sqrt(counts[code])','beta / counts[code]']],[['tuple((A @ s > 0).astype(int))','int((A @ s > 0).sum())']],[['    counts[code] += 1\n    return beta / np.sqrt(counts[code])','    b = beta / np.sqrt(max(counts[code], 1))\n    counts[code] += 1\n    return b']],[['np.sqrt(counts[code])','np.sqrt(sum(counts.values()))']],[['(A @ s > 0)','(s > 0)']]],
+after:'With 1 bit there are only two codes, so a new place easily shares one with home and gets hardly any bonus. With 64 bits nearly every small wobble near home is a new code, so the bonus there stays high. The useful range is in between, and you find it by trying. In the paper the rows of $A$ can also act on features of an image, for example from an autoencoder. Raw pixels work less well there on the hardest games.'},
 
 boot:{title:'One random Q-function per episode',task:'The gripper starts at the left. Each step goes one row forward, and right or not. Only going right every time pays. Write `episode` for bootstrapped Q-learning: draw one head, follow it greedily for the <b>whole</b> episode, and give each transition to each head with chance 1/2.',
 hint:['One line before the loop decides which head acts. Inside the loop that head never changes.','For every step: a = argmax of the chosen head at (row, col). Then loop over all heads and append the transition to a head\'s buffer when rng.random() < 0.5.','k = rng.integers(len(Q)) before the loop, a = int(np.argmax(Q[k][row, col])) inside it'],
@@ -237,20 +245,26 @@ lab.show(np.stack([np.array(cols) * .36 - 1.6, np.arange(N) * .24 - 1.1], 1), "r
 `,
 solution:[['    # TODO: draw one head for this episode\n','    k = rng.integers(len(Q))\n'],['        a = int(rng.integers(2))   # TODO: use the best action of that head','        a = int(np.argmax(Q[k][row, col]))'],['        # TODO: chance 1/2 per head: append (row, col, a, r, new, done)','        for B in buffers:\n            if rng.random() < 0.5:\n                B.append((row, col, a, r, new, done))']],
 check:r`_g = np.random.default_rng(11)
-_R, _L = np.zeros((N, N, 2)), np.zeros((N, N, 2)); _R[..., 1] = 1; _L[..., 0] = 1
-_B = [[], []]; _ends = []
+_R, _L = np.zeros((N, N, 2)), np.zeros((N, N, 2)); _R[..., 1] = 1; _L[1::2, :, 0] = 1; _L[::2, :, 1] = 1
+_paths = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 1, 2, 2, 3, 3, 4, 4, 5]]
+_B = [[], []]; _who = []; _part = 0
 for _ in range(60):
-    _c, _r = episode([_R, _L], _B, _g); _ends.append(_c[-1])
-    assert _c[-1] in (0, N - 1), f"One head always goes right and the other never does, but this episode ended in column {_c[-1]}. Draw the head once, before the loop, and follow its best action all the way."
+    _n = [len(b) for b in _B]
+    _c, _r = episode([_R, _L], _B, _g); _c = [int(x) for x in _c]
+    assert _c in _paths, f"One test head always goes right. The other goes right on even rows only. This path fits neither: {_c}. Draw the head once, before the loop, then take the argmax of Q[k][row, col] at every step."
+    _who.append(_paths.index(_c)); _part += sum(0 < len(b) - m < N - 1 for b, m in zip(_B, _n))
     assert _r == float(_c[-1] == N - 1), "Return the reward of the last step together with the columns."
-assert 12 < sum(e == 0 for e in _ends) < 48, "Both heads should get their turn. Draw the head at random for each episode."
+assert 12 < sum(_who) < 48, "Both heads should get their turn. Draw the head at random for each episode."
 assert _B[0] and _B[1], "Some head got no data at all. Every head can learn from every episode, no matter which head was driving."
 _m = [len(b) / (60 * (N - 1)) for b in _B]
 assert all(abs(x - 0.5) < 0.1 for x in _m), f"Each head should keep about half of all steps. Yours kept {_m[0]:.0%} and {_m[1]:.0%}. Use a separate coin flip for each head."
 assert _B[0] != _B[1], "Both heads have the same data. Flip a separate coin for each head, or they will all learn the same thing."
-assert all(len(x) == 6 for x in _B[0]), "Store (row, col, a, r, new, done)."`,
-wrong:[[["        a = int(np.argmax(Q[k][row, col]))","        a = int(np.argmax(Q[rng.integers(len(Q))][row, col]))"]],[['            if rng.random() < 0.5:\n                B.append((row, col, a, r, new, done))','            B.append((row, col, a, r, new, done))']],[['        for B in buffers:\n            if rng.random() < 0.5:\n                B.append((row, col, a, r, new, done))','        if rng.random() < 0.5:\n            for B in buffers:\n                B.append((row, col, a, r, new, done))']],[['    k = rng.integers(len(Q))\n','    k = 0\n']]],
-after:'Look at the printed columns: a head that likes "right" keeps going right. A coin flip at every step would need about 512 episodes on average. Not every run is this lucky. With seed 3 all ten heads miss the prize and stay stuck. That happened for 5 of 24 seeds with 10 heads, and for 1 of 24 with 30 heads. The grid is also a friendly case, because one simple habit solves it.'},
+assert _part > 60, "Each head keeps all steps of an episode or none. Flip the coin again at every step."
+assert all(len(x) == 6 for b in _B for x in b), "Store (row, col, a, r, new, done)."
+for _x in _B[0] + _B[1]:
+    assert (_x[4], _x[3], _x[5]) == step(*_x[:3]), f"This stored step does not fit the grid: {tuple(_x)}. Store (row, col, a, r, new, done), with col from before the move."`,
+wrong:[[["        a = int(np.argmax(Q[k][row, col]))","        a = int(np.argmax(Q[rng.integers(len(Q))][row, col]))"]],[['            if rng.random() < 0.5:\n                B.append((row, col, a, r, new, done))','            B.append((row, col, a, r, new, done))']],[['        for B in buffers:\n            if rng.random() < 0.5:\n                B.append((row, col, a, r, new, done))','        if rng.random() < 0.5:\n            for B in buffers:\n                B.append((row, col, a, r, new, done))']],[['    k = rng.integers(len(Q))\n','    k = 0\n']],[['np.argmax(Q[k]','np.argmin(Q[k]']],[['B.append((row, col,','B.append((row, new,']]],
+after:'Look at the printed columns: a head that likes "right" keeps going right. A coin flip at every step would need about 512 episodes on average. Not every run is this lucky. With seed 3 no head finds the prize in 60 episodes. That happened for 5 of 24 seeds with 10 heads, and for 1 of 24 with 30 heads. The grid is also a friendly case, because one simple habit solves it.'},
 
 gain:{title:'Information gain of one reading',task:'The robot holds a Gaussian belief $\\mathcal N(\\mu,v)$ about a meter\'s average. A reading $y$ has noise with standard deviation $\\sigma$. Write `learn`: return the new mean, the new variance, and the information gain $D_{\\mathrm{KL}}(\\text{new}\\,\\|\\,\\text{old})$.',
 hint:['Precisions (1 / variance) add up. The new mean is a weighted average of the old mean and y.','v2 = 1 / (1 / v + 1 / sigma**2) and mu2 = v2 * (mu / v + y / sigma**2). Then use the KL between two Gaussians, with the new belief first.','gain = 0.5 * (v2 / v + (mu2 - mu)**2 / v - 1 + np.log(v / v2))'],
