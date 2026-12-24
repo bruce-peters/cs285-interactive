@@ -295,9 +295,11 @@ h = np.asarray(entropy(L))
 assert h.shape == (2,), f"One entropy per state, shape (2,). Yours has shape {h.shape}. Sum over the last axis."
 assert not np.allclose(h, (L + 0.9189385).sum(1), atol=1e-5), "The constant should be 0.5 * log(2 pi e). You left out the e, which gives log(sqrt(2 pi)) only."
 assert np.allclose(h, w, atol=1e-5), f"Expected {np.round(w, 2)}, you got {np.round(h, 2)}. Add up log_std + 0.5 * log(2 pi e) over the action numbers."
-m = np.array([3.0, -1.0, 0.5]); s = float(sampled(m, L[1], 200000, g(5)))
+m = np.array([3.0, -1.0, 0.5]); few = [float(sampled(m, L[1], 2, g(k))) for k in range(5)]
+assert max(few) - min(few) > 1e-6, f"With only 2 samples the estimate should change with the seed. Yours is always {few[0]:.2f}. Average -log pi(a) over the sampled actions, and do not use the formula here."
+s = float(sampled(m, L[1], 200000, g(5)))
 assert abs(s - w[1]) < 0.02, f"From 200,000 samples the estimate should be close to {w[1]:.2f}. You got {s:.2f}. Use the log density with the log(std) term, sum over the action numbers, average over the samples, and flip the sign."
 `,
-wrong:[[['0.5 * np.log(2 * np.pi * np.e)','0.5 * np.log(2 * np.pi)']],[[' - np.log(std) - 0.5',' - 0.5']],[['return -logp.mean()','return logp.mean()']]],
+wrong:[[['0.5 * np.log(2 * np.pi * np.e)','0.5 * np.log(2 * np.pi)']],[[' - np.log(std) - 0.5',' - 0.5']],[['return -logp.mean()','return logp.mean()']],[['return -logp.mean()','return entropy(log_std[None])[0]']]],
 after:'Entropy of a continuous policy can be negative. That is fine: only differences matter. The width 0.242 gives 0, and 0.089 gives −7 for 7 joints, which is the target that SAC code often uses (minus the number of action numbers). One warning: SAC usually squashes its actions with a tanh, and then this formula no longer holds. The sampled version, with a correction for the tanh, still does.'},
 };

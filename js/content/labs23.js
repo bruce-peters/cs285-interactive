@@ -41,27 +41,32 @@ a = g(0).random(12)
 m, lo, hi = paired(a, a + 0.1, g(1))
 assert abs(m - 0.1) < 1e-9, f"b is exactly 0.1 better on every seed, so the mean difference is +0.1. You got {m:+.3f}. It is b minus a."
 assert abs(lo - 0.1) < 1e-6 and abs(hi - 0.1) < 1e-6, f"Every seed shows exactly +0.1, so there is no doubt left: the interval should be 0.100 to 0.100. You got {lo:.3f} to {hi:.3f}. Resample the differences, so that each seed is compared with itself."
-b = a + 0.05 + 0.1 * g(2).normal(size=12); d = b - a
+d = np.array([0.02, 0.0, 0.03, -0.01, 0.01, 0.02, 0.04, 0.0, 0.01, 0.03, 0.30, 0.45]); b = a + d  # two seeds gain a lot
 m, lo, hi = paired(a, b, g(3), 20000)
-s = d.std() / np.sqrt(12)
+ref = d[g(4).integers(12, size=(40000, 12))].mean(1); wl, wh = np.percentile(ref, [2.5, 97.5]); s = d.std() / np.sqrt(12)
+assert lo <= hi, f"The low end comes first. You returned {lo:.3f} to {hi:.3f}."
 assert hi - lo > 1e-6, "The interval has no width. Draw the seeds with replacement. Without replacement you get the same 12 seeds every time."
-assert (hi - lo) < 3 * 1.96 * s, f"The interval is too wide ({hi - lo:.3f}). You want the spread of the AVERAGE over resampled seeds, and not the spread of single seeds."
-assert abs(lo - (d.mean() - 1.96 * s)) < 0.02 and abs(hi - (d.mean() + 1.96 * s)) < 0.02, f"The interval should be close to {d.mean() - 1.96 * s:.3f} to {d.mean() + 1.96 * s:.3f}. You got {lo:.3f} to {hi:.3f}. Use the 2.5 and 97.5 percentiles."
+assert (hi - lo) < 1.3 * (wh - wl), f"The interval is too wide: {lo:.3f} to {hi:.3f} instead of {wl:.3f} to {wh:.3f}. Take one average per row of 12 drawn seeds, then the middle 95% of those averages."
+assert abs(lo - wl) < 0.12 * s and abs(hi - wh) < 0.12 * s, f"The interval should be close to {wl:.3f} to {wh:.3f}. You got {lo:.3f} to {hi:.3f}. Sort the resampled averages and cut off 2.5% on each side: np.percentile with 2.5 and 97.5."
 `,
-wrong:[[['m = d[idx].mean(1)','m = b[idx].mean(1) - a[rng.integers(len(a), size=(n_boot, len(a)))].mean(1)']],[['m = d[idx].mean(1)','m = d[idx].ravel()']],[['idx = rng.integers(len(d), size=(n_boot, len(d)))','idx = np.array([rng.permutation(len(d)) for _ in range(n_boot)])']]],
-after:'The two "mean ± spread" numbers overlap, and still the new method is better on nearly every seed. Comparing seed by seed takes the shared luck out. The last table is a warning too: with 3 or 5 seeds the interval also excludes 0 far too often when there is no gain at all. The bootstrap is too sure of itself with few seeds. Ten is a sensible minimum when runs are this noisy.'},
+wrong:[[['m = d[idx].mean(1)','m = b[idx].mean(1) - a[rng.integers(len(a), size=(n_boot, len(a)))].mean(1)']],[['m = d[idx].mean(1)','m = d[idx].ravel()']],[['idx = rng.integers(len(d), size=(n_boot, len(d)))','idx = np.array([rng.permutation(len(d)) for _ in range(n_boot)])']],[['np.percentile(m, 2.5), np.percentile(m, 97.5)','np.percentile(m, 5), np.percentile(m, 95)']],[['np.percentile(m, 2.5), np.percentile(m, 97.5)','d.mean() - 1.96 * d.std() / len(d) ** 0.5, d.mean() + 1.96 * d.std() / len(d) ** 0.5']]],
+after:'The two "mean ± spread" numbers overlap, and still the new method is better on nearly every seed. Comparing seed by seed takes the shared luck out. The last table is a warning too: look at the column without any gain. A 95% interval should lie above 0 by luck in 2 or 3 of 100 experiments. With 3 or 5 seeds it happens about 10 times. The bootstrap is too sure of itself with few seeds. When runs are this noisy, use at least ten.'},
 
-shaping:{title:'A bonus that cannot be farmed',task:'A reward only at the goal is slow to learn from. A bonus for getting closer helps, but it can be farmed. Finish `shaped`: add $\\gamma\\,\\Phi(s\')-\\Phi(s)$ to the reward, where $\\Phi(s)=-\\text{distance to the goal}$. When the episode ends, count $\\Phi(s\')$ as 0. Ng, Harada and Russell showed in 1999 that this form never changes which policy is best.',
-hint:['Φ is a number for a state: closer to the goal is higher. The bonus is the change in Φ over one move.','phi = lambda s: -abs(s - goal). Mind the discount on the next state, and the done flag.','return reward + gamma * phi(s2) * (1 - done) - phi(s).'],
+shaping:{title:'A bonus that cannot be farmed',task:'A reward only at the goal is slow to learn from. A bonus for getting closer helps, but it can be farmed. Finish `shaped`: add $\\gamma\\,\\Phi(s\')-\\Phi(s)$ to the reward. The function `phi` is given: a rough guess of the reward still to come, 0 at the start and 10 at the goal. When the episode ends, count $\\Phi(s\')$ as 0. Ng, Harada and Russell showed in 1999 that this form never changes which policy is best.',
+hint:['Φ is a number for a state: closer to the goal is higher. The bonus is the change in Φ over one move.','You need phi(s, goal) and phi(s2, goal). The discount belongs to the next state only. The done flag switches the next state off.','return reward + gamma * phi(s2, goal) * (1 - done) - phi(s, goal).'],
 starter:r`import numpy as np
 
 # the part slides on a rail with 25 positions. The goal is on the right
 N, GOAL, GAMMA = 25, 24, 0.99
 
+def phi(s, goal):
+    """Rough guess of the reward still to come: 0 at the start, 10 at the goal."""
+    return 10 * (1 - abs(s - goal) / 24)
+
 def shaped(reward, s, s2, done, goal, gamma):
     """One move from s to s2. done is 1.0 if the episode ended there.
     Returns the reward to learn from."""
-    # TODO: add gamma * phi(s2) - phi(s), with phi(end of episode) = 0
+    # TODO: add gamma * phi(next) - phi(now), with phi(end of episode) = 0
     return reward
 
 def naive(reward, s, s2, done, goal, gamma):
@@ -101,21 +106,22 @@ for name, bonus in [("goal only", plain), ("+2 for closer", naive), ("your bonus
     n, end = learn(bonus)
     print(f"{name:14s}", f"good for 5 tries in a row at try {n}." if n else "never good for 5 tries in a row.", "Final policy", end)
 `,
-solution:[['    # TODO: add gamma * phi(s2) - phi(s), with phi(end of episode) = 0\n    return reward','    phi = lambda x: -abs(x - goal)\n    return reward + gamma * phi(s2) * (1 - done) - phi(s)']],
+solution:[['    # TODO: add gamma * phi(next) - phi(now), with phi(end of episode) = 0\n    return reward','    return reward + gamma * phi(s2, goal) * (1 - done) - phi(s, goal)']],
 check:r`
 import numpy as np
-v = shaped(0.0, 3, 4, 0.0, 10, 0.9)
+assert abs(phi(6, 24) - 2.5) < 1e-9 and abs(phi(12, 24) - 5) < 1e-9, "Leave phi as it was for this check: phi(6, 24) should be 2.5 and phi(12, 24) should be 5."
+v = shaped(0.0, 6, 12, 0.0, 24, 0.9)
 assert abs(v) > 1e-9, "The bonus is missing. The reward for a move that gets closer should change."
-assert abs(v - (0.9 * -6 + 7)) < 1e-9, f"From 3 to 4 with the goal at 10 and gamma 0.9: 0.9 * (-6) - (-7) = 1.6. You got {v:.2f}. Is gamma on the next state only?"
-v = shaped(5.0, 9, 11, 1.0, 10, 0.9)
-assert abs(v - (5 + 1)) < 1e-9, f"When done is 1, phi of the next state counts as 0: 5 + 0 - (-1) = 6. You got {v:.2f}."
+assert abs(v - 2.0) < 1e-9, f"From position 6 to 12, phi goes from 2.5 to 5. With gamma 0.9 the bonus is 0.9 * 5 - 2.5 = 2.0. You got {v:.2f}. Is gamma on the next state only?"
+v = shaped(5.0, 18, 24, 1.0, 24, 0.9)
+assert abs(v - (5 - 7.5)) < 1e-9, f"With reward 5, phi(s) = 7.5 and done = 1, phi of the next state counts as 0: 5 + 0 - 7.5 = -2.5. You got {v:.2f}. Keep the true reward in the sum too."
 # around any loop the discounted bonuses must cancel up to the start and end
 path = [2, 3, 2, 3, 4, 3, 2]; g_ = 0.9
-tot = sum(g_ ** i * shaped(0.0, path[i], path[i + 1], 0.0, 10, g_) for i in range(6))
-assert abs(tot - (g_ ** 6 * -8 + 8)) < 1e-9, "Walking back and forth should earn only what the start and the end are worth. Yours can be farmed."
+tot = sum(g_ ** i * shaped(0.0, path[i], path[i + 1], 0.0, 24, g_) for i in range(6))
+assert abs(tot - (g_ ** 6 - 1) * 10 * 2 / 24) < 1e-9, "Walking back and forth should earn only what the start and the end are worth. Yours can be farmed."
 `,
-wrong:[[['gamma * phi(s2) * (1 - done) - phi(s)','phi(s2) * (1 - done) - phi(s)']],[['gamma * phi(s2) * (1 - done)','gamma * phi(s2)']],[['gamma * phi(s2) * (1 - done) - phi(s)','gamma * max(phi(s2) - phi(s), 0)']]],
-after:'Goal only: with 25 positions, random moves rarely get to the end, so there is almost nothing to learn from. The naive bonus teaches it to step back and forth. Your bonus works from the first tries and ends on the shortest way. One warning: the promise is about the best policy, and says nothing about how fast you find it. Set GAMMA to 0.95 and the same bonus fails, because the far-away goal is then worth less than the bonus terms you have to learn on the way. On an arm, Φ could be minus the distance between gripper and part. Keep the true task reward in your logs next to it.'},
+wrong:[[['gamma * phi(s2, goal)','phi(s2, goal)']],[['gamma * phi(s2, goal) * (1 - done)','gamma * phi(s2, goal)']],[['gamma * phi(s2, goal) * (1 - done) - phi(s, goal)','gamma * max(phi(s2, goal) - phi(s, goal), 0)']],[['gamma * phi(s2, goal) * (1 - done) - phi(s, goal)','gamma * (phi(s2, goal) * (1 - done) - phi(s, goal))']],[['reward + gamma','gamma']]],
+after:'Goal only: with 25 positions, random moves rarely get to the end, so there is almost nothing to learn from. The naive bonus teaches it to step back and forth. Your bonus works from the first tries and ends on the shortest way. One warning: the promise is about the best policy. It says nothing about how fast you find it. Try it: let `phi` return `-abs(s - goal)` and set GAMMA to 0.95. The best policy is the same, but this learner never finds it. Now Φ is negative, so a move that goes nowhere also pays: $(1-\\gamma)\\cdot 24=1.2$ at the start. The first move it tries looks better than the one it has not tried, which still counts as 0, so it repeats the first one. Φ works best when it is close to the true value of a state.'},
 
 robust:{title:'One push for many tables',task:'The simulator does not know the friction of your table, so train on many. A puck pushed at speed $v$ stops after $v^2/(2\\mu g)$. Finish `best_speed`: try every speed on every friction, and return the speed that lands within `tol` of the target most often.',
 hint:['Make a table: one row per speed, one column per friction. NumPy broadcasting does it without loops.','dist = speeds[:, None] ** 2 / (2 * mus * G) has shape (speeds, frictions). A hit is abs(dist - target) <= tol.','rate = (abs(dist - target) <= tol).mean(1); return speeds[rate.argmax()].'],
