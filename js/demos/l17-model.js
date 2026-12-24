@@ -1,0 +1,24 @@
+// Clip 1, second demo: learn a model by counting, plan with it, and compare the real errors with the bounds.
+import {THREE,C,rng,chart} from '../stage.js';import {tiles,ramp} from '../kit.js';
+import {M,S,BOX,P,PI,MOVE,model,evaluate,compare,b3} from './l17-grid.sim.js';
+const NS=[1,3,10,30,100,300,1000],SEEDS=[11,1,2,27,24,18],SZ=.33,DX=1.18,lg=v=>Math.log10(Math.max(1e-3,v)),fm=v=>v>=100?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2),H=v=>.03+.36*Math.sqrt(v),small=v=>v<.005?'0':v.toFixed(v<1?2:1).replace(/^0/,'');
+export default function mdl(st,ui){
+  st.mesh(new THREE.BoxGeometry(4.75,.05,2.35),C.table,[0,-.03,0]).castShadow=false;const T=[-1,1].map(k=>{const t=tiles(st,{nx:M,nz:M,size:SZ,gap:.02});t.group.position.x=k*DX;return t}),W=[];
+  T.forEach((t,k)=>{const x=(k?1:-1)*DX;st.label(k?'error of the values':'error one step ahead',[x,0,1.13]);const b=t.all[BOX],r=st.mesh(new THREE.TorusGeometry(.12,.022,10,32),C.yellow,[b.x+x,.1,b.z]);r.rotation.x=Math.PI/2;W.push(r)});
+  st.label('yellow ring: the box',[0,0,1.13]);let seed=0,cache={},R,all=[];const models=s=>cache[s]??=(()=>{const u=rng(SEEDS[s]*7+1);return NS.map(N=>model(u,N))})();
+  return{
+    controls:[{id:'i',label:'Tries per cell and move, N',min:0,max:NS.length-1,step:1,value:2,fmt:i=>NS[i]},{id:'g',label:'Discount γ',min:.5,max:.98,step:.01,value:.9,fmt:v=>(+v).toFixed(2)},{id:'nw',type:'button',go:1,label:'New data',run:()=>{seed=(seed+1)%SEEDS.length;ui.set({})}}],
+    steps:[
+      {text:'A gripper pushes parts to a box (pays 1, then a new part appears somewhere). 30% of the pushes go in a random direction. Try each of the 4 pushes in every cell $N=3$ times, and count where the part ends up. That is your model. <b>Left</b>: how far off it is one step ahead, for the worst push in each cell.',set:{i:1,g:.9},run:()=>seed=0},
+      {text:'Now use the model to work out how good this policy is: go to the column of the box, then along it. <b>Right</b>: how far off those values are, compared with the truth. Every cell inherits the errors of the cells it leads to.',set:{i:1,g:.9},run:()=>seed=0},
+      {text:'Same data, but a longer look ahead: $\\gamma=0.97$. The left side is about the same. The right side grew about four times, because small errors add up over about $1/(1-\\gamma)=33$ steps. (The height of a tile goes with the square root of the error.)',set:{i:1,g:.97},run:()=>seed=0},
+      {text:'More data: $N=300$, a hundred times as much. Errors fall roughly with $1/\\sqrt N$, so to about a tenth: from 1.02 to 0.11. The chart has a log scale: one unit down means ten times smaller.',set:{i:5,g:.9},run:()=>seed=0},
+      {text:'The bounds in the chart are all above the measured error, as promised. The first uses the true one-step error. The last can be computed before you collect anything, and it says "at most 119". But no value here can be above 10. It tells you how errors scale, and nothing about their size.',set:{i:5,g:.9},run:()=>seed=0},
+      {text:'Your turn. Take $\\gamma=0.95$. Find the smallest $N$ for which the <b>first</b> bound promises an error below 1. How large is the real error there? From which $N$ on was it already below 1?',set:{i:0,g:.95},run:()=>seed=0}],
+    update(p){const g=+p.g,V=evaluate(P,g);all=models(seed).map(t=>compare(t,g,V));R=all[+p.i];[R.one,R.err].forEach((E,k)=>E.forEach((r,s)=>{const v=Math.max(...r.map(Math.abs));T[k].all[s].set({h:H(v),color:ramp(Math.min(1,Math.sqrt(v)/2),C.red),text:s===BOX&&v<.005?'':small(v)})}));W.forEach((r,k)=>{r.position.y=T[k].all[BOX].h+.03})},
+    live(p){const g=+p.g,N=NS[+p.i],b=b3(N,g),big=1/(1-g);return{big:[[fm(R.step),'largest error one step ahead'],[fm(R.worst),'largest error of the values'],[fm(R.b1),'first bound: simulation lemma'],[fm(b),`bound before any data (values are at most ${big.toFixed(0)})`,b>big]],
+      tex:String.raw`\max|Q^\pi-\hat Q^\pi|=${fm(R.worst)}\le\tfrac{\gamma}{1-\gamma}\max|(P-\hat P)V^\pi|=${fm(R.b1)}\le\tfrac{\gamma R_{\max}}{(1-\gamma)^2}\max\|P-\hat P\|_1=${fm(R.b2)}`,
+      note:g===.95&&R.b1<1?(+p.i&&all[+p.i-1].b1>=1?`Solved: N = ${N}. The real error is ${fm(R.worst)}. It was already below 1 from N = ${NS[all.findIndex((r,i)=>all.slice(i).every(q=>q.worst<1))]}.`:'The bound is below 1 here, but a smaller N does it too.'):''}},
+    plotLabel:'Measured error and three bounds against the number of tries, both on a log scale',
+    plot(svg,p){const g=+p.g,x=NS.map(lg);chart(svg,{x:[0,3],y:[-2,3],xl:'log₁₀ of N',yl:'log₁₀ of the error',mark:x[+p.i],series:[{pts:all.map((r,i)=>[x[i],lg(b3(NS[i],g))]),color:'light-dark(#999,#777)',label:'before data',dash:1},{pts:all.map((r,i)=>[x[i],lg(r.b2)]),color:'light-dark(#8a7400,#e0bf2e)',label:'‖P−P̂‖₁ bound',dash:1},{pts:all.map((r,i)=>[x[i],lg(r.b1)]),color:'currentColor',label:'first bound',dash:1},{pts:all.map((r,i)=>[x[i],lg(r.worst)]),color:'var(--red)',label:'measured'}]})}}}
+mdl.view={eye:[0,3.5,3.05],look:[0,.06,.12]};

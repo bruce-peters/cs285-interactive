@@ -1,0 +1,31 @@
+// 2026 recording 9: take K gradient steps on one batch of tries. The bars are the importance weights. With and without the PPO clip.
+import {THREE,C,rng,chart} from '../stage.js';import {ball} from '../kit.js';
+import {START,X,Z,J,tries,ratio,pushes,objective,train,career,worth,LR} from './l9-ppo.sim.js';
+const N=20,B=15,SEEDS=[9,3,12,6,2,8],HS=.34,TOP=3.2,YL='light-dark(#8a7400,#e0bf2e)',f2=v=>Math.abs(v)<.005?'0.00':(+v).toFixed(2).replace('-','−');
+export default function ppo(st,ui){
+  st.table(4,2.7);const bars=[],caps=[],band=st.group(),shapes=st.group(),goal=st.mesh(new THREE.TorusGeometry(.13,.025,12,40),C.yellow,[.2,.015,-.15]);goal.rotation.x=Math.PI/2;st.label('best spot',[.2,.02,.06]);
+  for(let i=0;i<N;i++){const b=st.mesh(new THREE.CylinderGeometry(.034,.034,1,16),C.yellow);bars.push(b);caps.push(st.mesh(new THREE.CylinderGeometry(.045,.045,.012,20),C.ink))}
+  const bad=st.mesh(new THREE.CylinderGeometry(.16,.16,.008,32),C.grey,[-1.2,.004,-.7]);bad.receiveShadow=true;st.label('bad spot',[-1.2,.02,-.45]);const lo=st.label('policy before',[0,0,0]),ln=st.label('policy after',[0,0,0]);
+  let seed=0,D,H,P0,P1,cv={};
+  const oval=(p,c,w,y)=>{for(const r of[1,2])st.line(Array.from({length:61},(_,i)=>{const a=i/30*Math.PI;return[Math.max(-1.98,Math.min(1.98,p.m[0]+r*p.s[0]*Math.cos(a))),y,Math.max(-1.33,Math.min(1.33,p.m[1]+r*p.s[1]*Math.sin(a)))]}),{color:c,width:r===1?w:w*.5,parent:shapes})};
+  return{
+    controls:[{id:'o',type:'choice',label:'What the K steps climb',value:'none',options:[['none','Plain importance weights'],['ppo','PPO: clipped weights']]},{id:'K',label:'Gradient steps K per batch',min:0,max:40,step:1,value:0},{id:'e',label:'Clip range ε',min:.05,max:.8,step:.05,value:.2,fmt:f2},{id:'b',label:'Batch',min:1,max:B,step:1,value:1},{id:'nw',type:'button',label:'New luck',run:()=>{seed=(seed+1)%SEEDS.length;ui.set({})}}],
+    steps:[
+      {text:'An arm drops a part and gets a noisy score for the spot. Black ovals: the policy, a Gaussian. It made 20 tries. Yellow bars scored better than average, grey ones worse. The height of a bar is the importance weight $\\pi_{\\theta\'}/\\pi_\\theta$. No steps yet, so all weights are 1.',set:{o:'none',K:0,e:.2,b:1},run:()=>seed=0},
+      {text:'Ten gradient steps on the same 20 tries. The policy moved toward the good ones (red ovals). Some bars are now tall and others almost gone. The estimate rests on about 9 of the 20 tries.',set:{o:'none',K:10,e:.2,b:1},run:()=>seed=0},
+      {text:'Forty steps. The policy has shrunk onto one lucky try, and the estimate rests on that one alone. It promises a gain of 16 standard deviations. This time the spot really is good. That was luck.',set:{o:'none',K:40,e:.2,b:1},run:()=>seed=0},
+      {text:'Now with the PPO clip. The black rings on the bars mark $1\\pm\\varepsilon$. Once a good try passes $1+\\varepsilon$, or a bad one falls below $1-\\varepsilon$, it stops pushing. After 40 steps the policy has moved a little, and most tries still count.',set:{o:'ppo',K:40,e:.2,b:1},run:()=>seed=0},
+      {text:'The chart shows 15 batches in a row, with fresh tries each. Without the clip this run jumps up, then follows a few lucky scores away from the best spot. With the clip it is slower and keeps improving. Try "New luck": some unclipped runs do end well.',set:{o:'none',K:40,e:.2,b:15},run:()=>seed=0},
+      {text:'Your turn. Stay with PPO and 40 steps. Change the clip range so that the last batch ends above 0.85. Then make it as large as possible and press "New luck" a few times.',set:{o:'ppo',K:40,e:.2,b:15},run:()=>seed=0}],
+    update(p){const K=+p.K,e=+p.e,b=+p.b,u=rng(SEEDS[seed]);let q=START;for(let i=1;i<b;i++)q=train(tries(u,N,q),K,e,p.o,q).at(-1);P0=q;D=tries(u,N,q);H=train(D,K,e,p.o,q);P1=H.at(-1);
+      for(const m of['none','ppo'])cv[m]=career(rng(SEEDS[seed]),B,N,K,e,m);
+      D.forEach((d,i)=>{const w=ratio(P1,d.a,P0),h=Math.max(.01,Math.min(TOP,w)*HS),on=pushes(w,d.A,e,p.o),x=Math.max(-1.95,Math.min(1.95,d.a[0])),z=Math.max(-1.3,Math.min(1.3,d.a[1]));bars[i].scale.y=h;bars[i].position.set(x,h/2,z);bars[i].material.color.setHex(d.A>0?C.yellow:C.grey);bars[i].material.transparent=true;bars[i].material.opacity=on?1:.45;caps[i].position.set(x,h+.006,z);caps[i].visible=w>TOP});
+      band.wipe();if(p.o==='ppo')for(const d of D)for(const s of[1-e,1+e])st.line(Array.from({length:17},(_,i)=>[Math.max(-1.95,Math.min(1.95,d.a[0]))+.048*Math.cos(i/8*Math.PI),s*HS,Math.max(-1.3,Math.min(1.3,d.a[1]))+.048*Math.sin(i/8*Math.PI)]),{width:1.6,parent:band});
+      shapes.wipe();oval(P0,C.ink,3,.012);if(K)oval(P1,C.red,3.5,.018);lo.pos.set(P0.m[0]-.2,.02,Math.min(1.25,P0.m[1]+2*P0.s[1]+.1));ln.pos.set(P1.m[0]+.25,.02,Math.max(-1.2,P1.m[1]-2*P1.s[1]-.1));ln.on=!!K},
+    live(p){const e=+p.e,w=worth(D,P1,P0),est=D.reduce((s,d)=>s+ratio(P1,d.a,P0)*d.A,0)/D.length,big=Math.max(...D.map(d=>ratio(P1,d.a,P0))),on=D.filter(d=>pushes(ratio(P1,d.a,P0),d.A,e,p.o)).length,a=J(P0),z=J(P1),end=cv[p.o].at(-1);
+      return{big:[[w.toFixed(1),'tries the estimate really rests on (of 20)',w<5],[big>99?big.toFixed(0):big.toFixed(1),'largest weight',big>5],p.o==='ppo'?[on,'tries that still push']:[f2(est),'advantage promised (in standard deviations)'],[`${a.toFixed(2)} → ${z.toFixed(2).replace('-','−')}`,'true average reward in this batch',z<a]],
+        tex:p.o==='ppo'?String.raw`L^{\text{CLIP}}=\frac1{20}\sum_i\min\big(\rho_i\hat A_i,\;\text{clip}(\rho_i,\,${f2(1-e)},\,${f2(1+e)})\,\hat A_i\big)=${f2(objective(D,P1,e,'ppo',P0))}`:String.raw`\bar A(\theta')\approx\frac1{20}\sum_i\rho_i\hat A_i=${f2(est)}\qquad\rho_i=\frac{\pi_{\theta'}(a_i|s_i)}{\pi_\theta(a_i|s_i)}`,
+        note:p.o==='ppo'&&+p.K===40&&+p.b===B&&end>.85?`Solved for this run: it ends at ${end.toFixed(2)}. A wide clip learns faster and takes more risk. The best value differs per task.`:''}},
+    plotLabel:'True average reward after each batch, with and without the clip',
+    plot(svg,p){const s=m=>cv[m].map((y,i)=>[i,y]);chart(svg,{x:[0,B],y:[Math.min(0,...cv.none,...cv.ppo),1],xl:'batches',yl:`true reward, K = ${p.K}`,mark:+p.b,series:[{pts:s('none'),color:'currentColor',label:'no clip'},{pts:s('ppo'),color:'var(--red)',label:'PPO clip'}]})}}}
+ppo.view={eye:[-.45,2.45,3.2],look:[-.35,.2,0]};
