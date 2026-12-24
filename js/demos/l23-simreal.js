@@ -1,0 +1,28 @@
+// Lecture 23, 2026 recording: a policy that is perfect in simulation, on a table with other friction.
+import {THREE,C,rng,Arm} from '../stage.js';import {TARGET,TOL,PROBE,REAL,dist,speed,trainOne,simOK,adapt,calibrate,realRuns,ok} from './l23-simreal.sim.js';
+const M=5.4,X0=-1.45,X=d=>X0+d*M,R=.13,A=-.15,B=.75,pc=v=>Math.round(v*100)+'%';
+export default function simreal(st){
+  st.table(4.5,3);const arm=new Arm(st);arm.grip=.001;const puck=(c,z)=>st.mesh(new THREE.CylinderGeometry(R,R,.09,40),c,[X0,.045,z]),main=puck(C.red,A),probe=puck(C.pale,B);
+  const zone=st.mesh(new THREE.BoxGeometry(2*TOL*M,.008,.62),C.yellow,[X(TARGET),.006,A]);st.label('target zone',[X(TARGET),.02,A-.5]);const lp=st.label('test slide',[X(0),.02,B+.3]);const dots=st.group();const l40=st.label('40 real slides',[0,.02,A+.45]);
+  let mu,w,v,L,okR,okS,sig='',t=0,job=null,k=0,from=[0,.8,0],seed=rng(8);const YL=.09,YU=.5;
+  const one=()=>{const d={mu:Math.max(.05,REAL+.02*seed.normal()),a:1+.02*seed.normal(),b:1+.02*seed.normal()};if(kind==='memory'){const a=adapt(mu,w,d);return[{puck:probe,z:B,d:a.probe,v:speed(PROBE,mu)},{puck:main,z:A,d:dist(a.v*d.b,d.mu),v:a.v}]}return[{puck:main,z:A,d:dist(v*d.b,d.mu),v}]};let kind='one';
+  const begin=()=>{const a=arm.pos;from=[a.x,a.y,a.z];t=0};const load=()=>{job=one();k=0;begin();main.userData.to=probe.userData.to=0};
+  const lerp=(a,b,f)=>a+(b-a)*Math.max(0,Math.min(1,f)),ez=f=>{f=Math.max(0,Math.min(1,f));return f*f*(3-2*f)};
+  return{
+    controls:[{id:'k',type:'choice',label:'Policy',value:'one',options:[['one','One fixed speed'],['memory','Test slide first, then adapt']]},{id:'mu',label:'Friction in the simulator',min:.1,max:.5,step:.01,value:.2,fmt:v=>(+v).toFixed(2)},{id:'w',label:'Vary it in training by ±',min:0,max:.2,step:.01,value:0,fmt:v=>(+v).toFixed(2)},{id:'n',label:'Real slides to measure it',min:0,max:10,step:1,value:0}],
+    steps:[
+      {text:'The arm shoves a red puck so that it stops in the yellow zone. It learned the speed in a simulator with friction 0.20, where it hits every time. The real table has about 0.32. The black dots are real slides. All of them stop short.',set:{k:'one',mu:.2,w:0,n:0}},
+      {text:'Vary the friction during training, from 0.05 to 0.35. The real table is now in that range, and it still fails. One fixed speed cannot be right for all of them. Look: even in the simulator it now hits only 1 time in 20.',set:{k:'one',mu:.2,w:.15,n:0}},
+      {text:'Let the policy look first. A gentle test slide with the grey puck shows how far it goes, and the policy adapts. Same simulator, same variation, and now about 7 in 10 real slides hit.',set:{k:'memory',mu:.2,w:.15,n:0}},
+      {text:'With less variation, 0.14 to 0.26, the real friction was never seen in training. The policy tests, notices that friction is high, and does not believe it. Variation only helps if it covers the real world.',set:{k:'memory',mu:.2,w:.06,n:0}},
+      {text:'Or measure. Five real slides are enough to correct the friction in the simulator, and the same small variation now works. What is left over comes from the table itself: it is a little different every time.',set:{k:'memory',mu:.2,w:.06,n:5}},
+      {text:'Your turn. Back to one fixed speed. How good can it get with a perfect simulator, and why is that worse than the policy that tests first?',set:{k:'one',mu:.2,w:0,n:1}}],
+    update(p){kind=p.k;w=Math.min(+p.w,+p.mu-.03);const s=[p.k,p.mu,p.w,p.n].join();if(s===sig)return;sig=s;mu=calibrate(+p.mu,+p.n,rng);w=Math.min(+p.w,mu-.03);v=trainOne(mu,w);L=realRuns(kind,mu,w,rng);okR=ok(L);okS=kind==='one'?simOK(v,mu,w):null;dots.wipe();const u=rng(5);L.slice(0,40).forEach(d=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.028,12,8),new THREE.MeshStandardMaterial({color:C.ink}));m.position.set(Math.min(2.05,X(d)),.03,A+(u()-.5)*.5);dots.add(m)});l40.pos.x=X(L.slice(0,40).reduce((a,b)=>a+b)/40);probe.visible=lp.on=kind==='memory';load()},
+    frame(dt){t+=dt;const j=job[k],x0=X0-R-.06;
+      // 0-.8 go above the start, .8-1.2 down behind the puck, 1.2-1.5 shove, then the puck slides and the arm lifts
+      if(t<.8){const f=ez(t/.8);arm.tip(lerp(from[0],x0-.3,f),Math.max(YU,lerp(from[1],YU,f)),lerp(from[2],j.z,f))}else if(t<1.2)arm.tip(x0-.3,lerp(YU,YL,ez((t-.8)/.4)),j.z);else if(t<1.5)arm.tip(lerp(x0-.3,x0,((t-1.2)/.3)**2),YL,j.z);else arm.tip(x0,lerp(YL,YU,ez((t-1.7)/.4)),j.z);
+      for(const q of job){const i=job.indexOf(q);let d=0;if(i<k)d=q.d;else if(i===k&&t>1.5){const T=2*q.d/Math.max(.2,q.v)*1.8,f=Math.min(1,(t-1.5)/T);d=q.d*(1-(1-f)**2)}q.puck.position.set(Math.min(2.05,X(d)),.045,q.z)}
+      const T=2*j.d/Math.max(.2,j.v)*1.8;if(t>1.5+T+(k===job.length-1?1.1:.5)){if(k<job.length-1){k++;begin()}else load()}},
+    live(p){const m=L.reduce((a,b)=>a+b)/L.length;return{big:[[pc(okR),'of 400 real slides hit the zone',okR<.5],[okS==null?'adapts':pc(okS),okS==null?'speed depends on the test slide':'hit in the training simulator',okS!=null&&okS<.5],[Math.round(m*100)+' cm','average real distance (target: 50)'],[mu.toFixed(2),p.n>0?`friction in the simulator after ${p.n} real slide${p.n>1?'s':''}`:'friction in the simulator (real: 0.32)']],
+      tex:kind==='one'?String.raw`d=\frac{v^2}{2\mu g}\qquad\text{sim: }\frac{${v.toFixed(2)}^2}{2\cdot${mu.toFixed(2)}\,g}=${dist(v,mu).toFixed(2)}\,\text{m}\qquad\text{real: }\frac{${v.toFixed(2)}^2}{2\cdot${REAL}\,g}=${dist(v,REAL).toFixed(2)}\,\text{m}`:String.raw`\hat\mu=\frac{v_{test}^2}{2\,g\,d_{test}}\;\text{, kept between }${(mu-w).toFixed(2)}\text{ and }${(mu+w).toFixed(2)}\qquad v=\sqrt{2\,\hat\mu\,g\cdot0.5}`}}}}
+simreal.view={eye:[.8,4.1,4.6],look:[-.05,.5,-.35]};

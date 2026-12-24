@@ -1,0 +1,23 @@
+// Lecture 23 clip 2, second demo: the arm does what the reward says, which is not always what you meant.
+import {THREE,C,Arm} from '../stage.js';import {tiles,ramp} from '../kit.js';import {NX,NZ,START,TRAY,BIN,mug,solve,run,scores} from './l23-reward.sim.js';
+const D=.33,Y=.18,WHAT={clean:'clean',mug:'hits mugs',bin:'in the bin',loop:'loops'},f=v=>(v<0?'−':'')+Math.abs(v).toFixed(1);
+export default function reward(st){
+  st.table(4.4,3);const G=tiles(st,{nx:NX,nz:NZ,size:D,gap:.015}),at=(i,j)=>G.at(i,j),arm=new Arm(st);arm.grip=.018;const part=st.mesh(new THREE.BoxGeometry(.16,.16,.16),0x8b8b86,[0,.12,0]),mugs=[2,3,4].map(j=>{const[x,z]=at(5,j),m=st.mug(x,z);m.scale.setScalar(.62);m.home=[x,z];return m});
+  const[tx,tz]=at(...TRAY),[bx,bz]=at(...BIN);const ring=(c,x,z)=>{const m=st.mesh(new THREE.TorusGeometry(.15,.025,10,36),c,[x,.055,z]);m.rotation.x=-Math.PI/2};ring(C.yellow,tx,tz);st.label('tray',[tx+.02,.02,tz+.3]);st.mesh(new THREE.BoxGeometry(D*.98,.03,D*.98),0x2b2e30,[bx,.045,bz]);st.label('scrap bin',[bx,.02,bz+.28]);st.label('start',[at(...START)[0]-.36,.02,at(...START)[1]]);
+  const tr=st.group();let R,V,sig='',fall=0,pts=[];const next=()=>{fall=0;return pts};
+  return{
+    controls:[{id:'c',label:'Cost per move',min:0,max:3,step:.1,value:.2,fmt:v=>(+v).toFixed(1)},{id:'m',label:'Penalty for a mug',min:0,max:15,step:.5,value:5,fmt:v=>(+v).toFixed(1)},{id:'s',label:'Bonus for getting closer',min:0,max:3,step:.1,value:0,fmt:v=>(+v).toFixed(1)},{id:'back',type:'toggle',label:'Charge for moving away',value:false}],
+    steps:[
+      {text:'You want: part in the tray, mugs untouched, quickly. You write: +10 for the tray, −5 for a mug, −0.2 per move. Red is the best policy for exactly this reward. It does what you want. Below: the total reward of four ways to behave.',set:{c:.2,m:5,s:0,back:false}},
+      {text:'Now the mug penalty is only 0.5. Going around takes 4 more moves, and those cost 0.8. So it drives straight through the mugs. The planner made no mistake: you told it that mugs are cheap.',set:{c:.2,m:.5,s:0,back:false}},
+      {text:'Your boss wants speed, so each move now costs 2. The tray is far away and no longer worth it. The best policy drops the part in the scrap bin, just to stop the bill.',set:{c:2,m:5,s:0,back:false}},
+      {text:'Learning is slow with a reward only at the end, so you add a bonus of 1.5 for every move that gets closer. Now the arm stops next to the tray. It steps back and forth there forever and collects the bonus again and again. It never delivers.',set:{c:.2,m:5,s:1.5,back:false}},
+      {text:'Now also charge 1.5 whenever it moves away. Then going back and forth earns nothing, and the clean delivery wins again. You keep the help without the loophole.',set:{c:.2,m:5,s:1.5,back:true}},
+      {text:'Your turn. Speed matters: leave the cost per move at 1.5. Find a reward for which the arm still delivers and leaves the mugs alone.',set:{c:1.5,m:5,s:0,back:false}}],
+    update(p){const s=[p.c,p.m,p.s,p.back].join();if(s===sig)return;sig=s;const o={c:+p.c,m:+p.m,s:+p.s,back:p.back};V=solve(o);R={...run(V,o),q:scores(o)};const lo=Math.min(...V),hi=Math.max(...V);G.all.forEach((t,k)=>{const i=k%NX,j=(k-i)/NX,e=i===TRAY[0]&&j===TRAY[1]||i===BIN[0]&&j===BIN[1];t.set({color:e?ramp(0):ramp(.9*(V[k]-lo)/Math.max(.5,hi-lo)),h:.04,text:e||mug(i,j)?'':Math.abs(V[k])<9.95?V[k].toFixed(1).replace('-0.0','0.0').replace('-','−'):String(Math.round(V[k])).replace('-','−')})});
+      tr.wipe();const P=R.path.slice(0,R.kind==='loop'?30:undefined);pts=P.map(q=>{const[x,z]=at(...q);return[x,Y,z]});st.line(pts.map(q=>[q[0],.07,q[2]]),{color:C.red,width:6,parent:tr});fall=0;arm.play(pts,{next,pause:1.1})},
+    frame(dt){arm.drive(dt);const a=arm.pos,on=arm.job&&arm.job.i>=arm.lead;if(R.kind==='mug'&&on&&a.x>mugs[1].home[0]-.16&&a.y<.3)fall=Math.min(1,fall+dt*4);mugs.forEach((m,i)=>{const hit=R.path.some(q=>q[0]===5&&q[1]===i+2),k=hit?fall:0;m.rotation.z=-k*1.5;m.position.set(m.home[0]+k*.16,.04+k*.13,m.home[1])});
+      const end=R.kind==='bin'&&arm.job?.done;part.position.set(a.x,a.y-.07,a.z);part.visible=!end},
+    live(p){const q=R.q,s=[['clean','around'],['mug','through'],['bin','bin'],['loop','back and forth']];return{big:[[WHAT[R.kind],'best policy',R.kind!=='clean'],...s.map(([k,t])=>[f(q[k]),t,k!=='clean'&&k===R.kind])],
+      tex:String.raw`r(s,a)=10\cdot[\text{tray}]-${(+p.m).toFixed(1)}\cdot[\text{mug}]-${(+p.c).toFixed(1)}${+p.s?String.raw`+${(+p.s).toFixed(1)}\cdot[\text{closer}]${p.back?String.raw`-${(+p.s).toFixed(1)}\cdot[\text{further}]`:''}`:''}\qquad\allowbreak{\pi=\arg\max\sum_t0.97^t\,r_t}`}}}}
+reward.view={eye:[.9,4.6,4.7],look:[0,.55,-.35]};

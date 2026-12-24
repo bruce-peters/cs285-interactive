@@ -1,0 +1,23 @@
+// Lecture 19 clip 3: exact inference may change how lucky the world is. Variational inference may not.
+import {THREE,C,rng,Arm} from '../stage.js';import {DEF,qExact,qVar,pi,belief,bound,real,run} from './l19-optimism.sim.js';
+const Y=.2,GAP=[[-1.55,Y,0],[1.5,Y,0]],AROUND=[[-1.55,Y,0],[-.75,Y,.72],[0,Y,1.12],[.75,Y,.72],[1.5,Y,0]],MZ=.52,f=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+export default function optimism(st,ui){
+  st.table();const arm=new Arm(st);arm.grip=.022;const part=st.mesh(new THREE.BoxGeometry(.2,.17,.2),0x4f6472,[0,.09,0]);
+  const mugs=[st.mug(0,-MZ),st.mug(0,MZ)];mugs.forEach(m=>m.scale.setScalar(1.25));const tray=st.mesh(new THREE.CylinderGeometry(.2,.2,.02,40),C.yellow,[1.5,.011,0]);st.label('tray',[1.5,.02,.32]);st.label('start',[-1.55,.02,.3]);const lk=st.label('mug knocked over',[0,.7,MZ]);
+  const tr=st.group(),lg=st.label('gap',[-.62,.02,-.12]),la=st.label('around',[.62,.02,1.12]);let q=[.5,.5],o=DEF,seed=1,u=rng(1),cur='clean',sig='',cnt,fall=0;
+  const path=k=>k==='around'?AROUND:GAP,next=()=>{cur=run(q,o,u);fall=0;return path(cur)};
+  return{
+    controls:[{id:'m',type:'choice',label:'How the policy is found',value:'var',options:[['exact','Exact inference'],['var','Variational inference']]},{id:'p',label:'The gap goes well',min:.05,max:1,step:.05,value:.5,fmt:v=>Math.round(v*100)+'%'},{id:'k',label:'Cost of knocking a mug',min:1,max:15,step:.5,value:10,fmt:v=>(+v).toFixed(1)},{id:'d',label:'Cost of the way around',min:0,max:6,step:.5,value:2,fmt:v=>(+v).toFixed(1)}],
+    steps:[
+      {text:'The arm brings a part to the tray. Through the gap is quick, but half of the time a mug gets knocked over: reward −10. The way around always works and costs 2. The widths of the red lines show how often each route is chosen. This policy mostly goes around.',set:{m:'var',p:.5,k:10,d:2}},
+      {text:'Now find the policy by exact inference: what would I have done, <b>given that all went well</b>? It takes the gap 79% of the time, and 4 in 10 runs end in a mess. It asked a question about good runs, so the bad half did not count.',set:{m:'exact',p:.5,k:10,d:2}},
+      {text:'Look at the number for luck. Told that the run was optimal, exact inference also concludes that the gap went well: 99.995% sure. It changed the chances of the world, and no controller can do that.',set:{m:'exact',p:.5,k:10,d:2}},
+      {text:'Make the gap safe. With no luck involved, both methods give the same policy. The problem is only there when the outcome of an action is random.',set:{m:'exact',p:1,k:10,d:2}},
+      {text:'Your turn. The gap now works 70% of the time. Variational inference still prefers the way around. How costly must the way around get before the gap is the more common choice? Then switch to exact inference: at which cost does it change its mind?',set:{m:'var',p:.7,k:10,d:2}}],
+    update(p){o={p:+p.p,k:+p.k,d:+p.d};const Q=(p.m==='exact'?qExact:qVar)(o);q=pi(Q);const s=[p.m,p.p,p.k,p.d].join();if(s===sig)return;sig=s;tr.wipe();[GAP,AROUND].forEach((P,i)=>{if(q[i]>.004)st.line(P.map(a=>[a[0],.03,a[2]]),{color:C.red,width:1.5+13*q[i],parent:tr})});lg.text('gap '+Math.round(q[0]*100)+'%');la.text('around '+Math.round(q[1]*100)+'%');
+      u=rng(7);cnt={clean:0,knock:0,around:0};const v=rng(11);for(let i=0;i<4000;i++)cnt[run(q,o,v)]++;arm.play(next(),{next,pause:.7})},
+    frame(dt){arm.drive(dt);const a=arm.pos,m=mugs[1],hit=cur==='knock'&&arm.job&&arm.job.i>=arm.lead&&a.x>-.12&&a.y<.3;if(hit)fall=Math.min(1,fall+dt*3);else if(arm.job&&arm.job.i<arm.lead&&a.y>.5)fall=0;m.rotation.x=fall*1.5;m.position.set(fall*.12,fall*.27,MZ+fall*.1);lk.on=fall>.5;part.position.set(a.x,a.y-.09,a.z)},
+    live(p){const E=qExact(o),V=qVar(o),ex=p.m==='exact',b=ex?belief(o):o.p;
+      return{big:[[Math.round(q[0]*100)+'%','of runs take the gap'],[Math.round(q[0]*(1-o.p)*100)+'%','of runs knock a mug over',q[0]*(1-o.p)>.15],[(b*100).toFixed(b>.99&&b<1?3:0)+'%',`chance of a clean gap it plans with (really ${Math.round(o.p*100)}%)`,b-o.p>.02],[f(real(q,o)),'real average reward']],
+        tex:ex?String.raw`Q(\text{gap})=\log\big(${o.p.toFixed(2)}\,e^{0}+${(1-o.p).toFixed(2)}\,e^{-${o.k}}\big)=${f(E[0])}\qquad Q(\text{around})=-${o.d}\qquad\allowbreak{\pi(\text{gap})=\tfrac{1}{1+e^{-${o.d}-(${(ex?E:V)[0].toFixed(2)})}}=${(1/(1+Math.exp(-o.d-(ex?E:V)[0]))).toFixed(2)}}`.replace(/−/g,'-'):String.raw`Q(\text{gap})=${o.p.toFixed(2)}\cdot 0+${(1-o.p).toFixed(2)}\cdot(-${o.k})=${f(V[0])}\qquad Q(\text{around})=-${o.d}\qquad\allowbreak{\pi(\text{gap})=\tfrac{1}{1+e^{-${o.d}-(${(ex?E:V)[0].toFixed(2)})}}=${(1/(1+Math.exp(-o.d-(ex?E:V)[0]))).toFixed(2)}}`.replace(/−/g,'-')}}}}
+optimism.view={eye:[1.1,5.9,5.3],look:[0,.8,-.6]};
