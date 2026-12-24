@@ -1,0 +1,25 @@
+// Lecture 16, 2026 recording: three ways to improve a cloned noise-to-action policy with a critic.
+import {THREE,C,rng,Arm,chart} from '../stage.js';import * as K from './l15-kl.sim.js';import * as S from './l16-steer.sim.js';
+const sx=x=>x*.86,wx=w=>w*.55,ZT=-.3,ZN=1.05,KS=[1,2,4,8,16,32,64,128];
+export default function steer(st){
+  st.table(4.6,3.2);const arm=new Arm(st);arm.grip=.02;const cyl=(r,a,b,c)=>{const m=st.mesh(new THREE.CylinderGeometry(r,r,b-a,24),c,[(a+b)/2,.1,ZT]);m.rotation.z=Math.PI/2};cyl(.05,sx(-1.45),sx(.4),0x8f979c);cyl(.09,sx(.4),sx(1.2),0x2f4858);
+  st.label('handle',[sx(.8),.25,ZT]);st.label('nothing to hold',[sx(1.95),.02,ZT-.12]);st.label('noise w',[-1.85,.02,ZN]);st.line([[wx(-3),.012,ZN],[wx(3),.012,ZN]],{width:2});const flow=st.group(),hot=st.group();st.label('lines: the cloned policy, noise in, grip out',[0,.02,ZN+.28]);
+  const link=(w,a,o,g,y=.02)=>st.line(Array.from({length:14},(_,i)=>{const t=i/13,s=t*t*(3-2*t);return[wx(w)*(1-s)+sx(a)*s,y,ZN+(ZT+.12-ZN)*t]}),{...o,parent:g});const u0=rng(6);for(let i=0;i<60;i++){const w=u0.normal();link(w,S.map(w),{width:1.2,opacity:.35},flow)}
+  const D=K.logs(150,rng(3)),Q=K.fit(D,rng(53)),u=rng(21),cache=new Map(),ball=st.mesh(new THREE.SphereGeometry(.05,20,14),C.red,[0,.05,ZN]);let P,r,g,cur;const one=()=>cur.how==='best'?S.bestOf(KS[cur.K],Q,u):cur.how==='push'?S.push(+cur.t,Q,u):cur.how==='steer'?S.steered(P,u):S.clone(u);
+  const next=()=>{g=one();hot.wipe();if(g.all.length>1)g.all.slice(0,64).forEach(([w,a])=>link(w,a,{color:C.red,width:1.2,opacity:.35},hot,.024));link(g.w,cur.how==='push'?S.map(g.w):g.a,{color:C.red,width:5},hot,.03);if(cur.how==='push')st.line([[sx(S.map(g.w)),.04,ZT+.12],[sx(g.a),.04,ZT+.12]],{color:C.red,width:5,parent:hot});ball.position.x=wx(g.w);const x=sx(g.a);return[[x,.75,ZT],[x,.16,ZT],[x,.16,ZT],[x,.75,ZT]]};
+  return{
+    controls:[{id:'how',type:'choice',label:'How to use the critic',value:'clone',options:[['clone','Not at all'],['best','Best of K'],['push','Push the action'],['steer','Steer the noise']]},{id:'K',label:'Samples K, for best of K',min:0,max:7,step:1,value:3,fmt:v=>KS[v]},{id:'t',label:'Training steps, for push and steer',min:0,max:20,step:1,value:12}],
+    steps:[
+      {text:'A cloned policy turns random noise $w$ into a grip on the tool. Each thin line is one draw. Most noise values lead to the thin end, some to the handle, just as in the logs. We also have the critic of Lecture 15. It is wrong past the end of the tool.',set:{how:'clone',K:3,t:12}},
+      {text:'Best of K: draw 8 grips, keep the one that the critic likes most. The clone stays as it is. This is the idea of IDQL. The reward goes from 0.36 to about 0.56.',set:{how:'best',K:3,t:12}},
+      {text:'Now draw 128. With so many tries, some land at the very end of the tool, where the critic is too high, and it picks those. More samples search harder, also for the critic\'s mistakes.',set:{how:'best',K:7,t:12}},
+      {text:'Push each action uphill on the critic. Nothing holds it back, and about a third of the grips end up outside the data. This is why people add a cloning loss to such a policy.',set:{how:'push',K:3,t:12}},
+      {text:'Steer the noise (DSRL): learn which $w$ to feed in and leave the clone alone. Whatever $w$ it picks from the normal range, the grip that comes out looks like the logs. So it finds the handle and stays on it.',set:{how:'steer',K:3,t:20}},
+      {text:'Your turn. Which K gives the best real reward? Can best of K match the noise steering? Look at the share of grips outside the data while you search.',set:{how:'best',K:1,t:20}}],
+    update(p){cur=p;const k=p.how+'|'+(p.how==='best'?p.K:p.how==='clone'?'':p.t);if(p.how==='steer')P=S.steer(+p.t,Q);if(!cache.has(k)){const v=rng(7),Kn=KS[p.K];cache.set(k,S.average(()=>p.how==='best'?S.bestOf(Kn,Q,v):p.how==='push'?S.push(+p.t,Q,v):p.how==='steer'?S.steered(P,v):S.clone(v),p.how==='best'?Math.max(300,Math.min(2000,12000/Kn|0)):2000))}r=cache.get(k);arm.play(next(),{pause:.3,next})},
+    frame(dt){arm.drive(dt)},
+    live(p){return{big:[[r.r.toFixed(2),'real reward, average',r.r<.33],['0.36','reward of the plain clone'],[Math.round(r.out*100)+'%','of its grips are outside the data',r.out>.1]],
+      tex:{clone:String.raw`a=f_\beta(w),\quad w\sim\mathcal N(0,1)`,best:String.raw`a=\arg\max_{a_1,\dots,a_{${KS[p.K]}}}\hat Q(a_i),\quad a_i=f_\beta(w_i)`,push:String.raw`a\leftarrow a+\eta\,\nabla_a\hat Q(a)\quad\text{(${p.t} steps, from }a=f_\beta(w))`,steer:String.raw`\max_{m,\sigma}\ \mathbb E_{w\sim\mathcal N(m,\sigma^2)}\big[\hat Q(f_\beta(w))\big]\qquad m=${P?P.m.toFixed(2):0},\ \sigma=${P?P.s.toFixed(2):1}`}[p.how]}},
+    plotLabel:'What the critic believes, and what is true, along the tool',
+    plot(svg){chart(svg,{x:[-2,2],y:[-1,1.2],xl:'where the hand grips',yl:'reward',series:[{pts:K.xs.map(x=>[x,Q(x)]),color:'var(--red)',label:'critic Q'},{pts:K.xs.map(x=>[x,K.real(x)]),color:'currentColor',label:'true reward'}]})}}}
+steer.view={eye:[.7,4.3,5.6],look:[0,.62,-.25]};
