@@ -18,10 +18,10 @@ export default function fqi(st,ui){
     update(p){const g=+p.g,b=+p.b,Tm=samples(p.n,seed),key=[g,b,p.n,seed].join();Q=memo['q'+g]??=star(g);R=memo['r'+key]??=iterate(Tm,b,g,K,Q);const q=R[+p.k].Q;posts.wipe();frames.wipe();
       const hs=HS*Math.min(1,8.2/top(Q,BOX));T.all.forEach((t,s)=>{const v=top(q,s),w=top(Q,s),h=.03+v*hs*2.2,y=.03+w*hs*2.2,r=SZ/2-.003;t.set({h,color:ramp(Math.min(1,Math.abs(v-w)/1.2),C.red),text:v.toFixed(1)});st.line([[t.x-r,y,t.z-r],[t.x+r,y,t.z-r],[t.x+r,y,t.z+r],[t.x-r,y,t.z+r],[t.x-r,y,t.z-r]],{width:1.8,parent:posts})});
       if(b>1){const L=M*SZ/2;for(let i=0;i<=M/b;i++){const x=-L+i*b*SZ;st.line([[x,.012,-L],[x,.012,L]],{width:4,color:C.yellow,parent:frames});st.line([[-L,.012,x],[L,.012,x]],{width:4,color:C.yellow,parent:frames})}}
-      const c=T.all[BOX];ring.position.set(c.x,Math.max(c.h,.03+top(Q,BOX)*hs*2.2)+.05,c.z)},
+      const c=T.all[BOX];ring.position.set(c.x,c.h+.03,c.z)},
     live(p){const k=+p.k,g=+p.g,r=R[k],E=Math.max(0,...R.slice(1,k+1).map(x=>x.eps)),lim=E/(1-g);return{big:[[f2(r.err),'largest error of Q now'],[k?f2(r.eps):'…','new error added in this round'],[f2(r.bound),'bound on the error now'],[k?f2(lim):'…','bound for k → ∞: max ε / (1 − γ)']],
       tex:k?String.raw`\|\hat Q_{${k}}-Q^*\|_\infty=${f2(r.err)}\;\le\;\underbrace{${f2(r.eps)}}_{\varepsilon_{${k-1}}}+${g.toFixed(2)}\cdot\underbrace{${f2(R[k-1].bound)}}_{\text{bound before}}=${f2(r.bound)}`:String.raw`\|\hat Q_0-Q^*\|_\infty=${f2(r.err)}`,
       note:g===.9&&k===K&&p.n!=='inf'&&r.err<.1?`Solved: ${r.err.toFixed(2)}. It takes the full table and enough samples. With blocks, more data stops helping at about 0.6.`:p.b!=='1'&&k===K&&p.n==='300'&&g===.9?`More samples help only a bit: the blocks alone cost about ${f2(iterate(P,+p.b,g,K,Q)[K].err)}.`:''}},
     plotLabel:'Largest error of Q against rounds, and the bound',
     plot(svg,p){const y=Math.max(1,...R.map(r=>Math.max(r.err,r.bound)))*1.04;chart(svg,{x:[0,K],y:[0,y],xl:'rounds k',yl:'largest error',mark:+p.k,series:[{pts:R.map((r,i)=>[i,r.bound]),color:'currentColor',label:'bound',dash:1},{pts:R.map((r,i)=>[i,r.err]),color:'var(--red)',label:'measured'}]})}}}
-fqi.view={eye:[.35,3.1,3.3],look:[0,.18,.08]};
+fqi.view={eye:[.2,4.05,2.05],look:[0,.12,.02]};

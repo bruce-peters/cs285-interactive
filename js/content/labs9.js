@@ -47,6 +47,8 @@ e_, s_ = map(float, out); true_ = J(b_) - J(a_)
 V_, Q_ = evaluate(a_); short_ = visits(a_) @ np.sum(b_ * (Q_ - V_[:, None]), axis=1)
 assert abs(e_) + abs(s_) > 1e-9, "Both sums are 0. Average the old advantage Q - V over the new policy's actions."
 assert not (abs(e_ - short_) < 1e-9 and abs(s_ - true_) < 1e-9), "The two are swapped. The exact sum counts the states of the new policy."
+assert abs(e_ + true_) > 1e-9, "The sign is flipped. The advantage is Q minus V."
+assert abs(e_ - visits(b_) @ np.sum(b_ * Q_, axis=1)) > 1e-9, "Subtract V. The advantage says how much better an action is than usual, not how good it is."
 assert abs(e_ - true_) < 1e-9, f"The exact sum should equal J(new) - J(old) = {true_:.4f}, yours is {e_:.4f}. Q and V belong to the old policy, the action chances to the new one."
 assert abs(s_ - short_) < 1e-9, f"The shortcut uses the same gains with the old policy's visits: {short_:.4f}, yours is {s_:.4f}."
 `,after:'The exact sum matches the true change to the last digit, for small and large steps. The shortcut is within 2% for the smallest step. For the full step it promises 8.3 where the truth is 5.1. Only the shortcut can be estimated from the data you already have.'},
@@ -82,7 +84,7 @@ for t in [0, 1, 5, 10, 20]:
     print(f"{t:3d} {a[t]:20.3f} {b[t]:17.3f} {1 - (1 - eps)**t:13.3f} {eps * t:7.2f}")
 `,
 solution:[['        gaps.append(0.0)        # TODO: the gap now, then one step for p and for q','        gaps.append(0.5 * np.abs(q - p).sum())\n        p = p @ np.einsum("sa,sat->st", pi_old, P)\n        q = q @ np.einsum("sa,sat->st", pi_new, P)']],
-wrong:[[['0.5 * np.abs(q - p).sum()','np.abs(q - p).sum()']],[['p = p @ np.einsum("sa,sat->st", pi_old, P)','p = p @ np.einsum("sa,sat->st", pi_new, P)']],[['        gaps.append(0.5 * np.abs(q - p).sum())\n',''],['q = q @ np.einsum("sa,sat->st", pi_new, P)','q = q @ np.einsum("sa,sat->st", pi_new, P)\n        gaps.append(0.5 * np.abs(q - p).sum())']]],
+wrong:[[['0.5 * np.abs(q - p).sum()','np.abs(q - p).sum()']],[['q = q @ np.einsum(','q = p @ np.einsum(']],[['p = p @ np.einsum("sa,sat->st", pi_old, P)','p = p @ np.einsum("sa,sat->st", pi_new, P)']],[['        gaps.append(0.5 * np.abs(q - p).sum())\n',''],['q = q @ np.einsum("sa,sat->st", pi_new, P)','q = q @ np.einsum("sa,sat->st", pi_new, P)\n        gaps.append(0.5 * np.abs(q - p).sum())']]],
 check:r`
 import numpy as np
 r_ = np.random.default_rng(3); P_ = r_.dirichlet(np.ones(6) * .3, size=(6, 3)); o_ = r_.dirichlet(np.ones(3), size=6); n_ = .8 * o_ + .2 * r_.dirichlet(np.ones(3), size=6); s_ = r_.dirichlet(np.ones(6))
@@ -91,7 +93,9 @@ A_, B_ = np.einsum('sa,sat->st', o_, P_), np.einsum('sa,sat->st', n_, P_); w_ = 
 assert g_.max() > 0, "All gaps are 0. The two policies should drift apart. Does q use the new policy?"
 assert not np.allclose(g_, 2 * w_), "This is the full sum of absolute differences. Total variation is half of that."
 assert abs(g_[0]) < 1e-12, "At t = 0 both start from p0, so the first gap is 0. Record the gap before you take the step."
-assert np.allclose(g_, w_), "Not the right gaps yet. Each policy should move its own distribution with its own actions."
+assert not any(np.allclose(g_[2:], [.5 * np.abs(s_ @ np.linalg.matrix_power(A_, t - k) @ B_ - s_ @ np.linalg.matrix_power(A_, t)).sum() for t in range(2, 8)]) for k in (0, 1)), "Your new policy takes only the last step itself. q must start each step from q, not from p."
+p2_, q2_ = np.linalg.matrix_power(A_, 1) @ s_, np.linalg.matrix_power(B_, 1) @ s_; assert not np.isclose(g_[1], .5 * np.abs(q2_ - p2_).sum()), "The matrix is applied from the wrong side. M[s, t] is the chance to go from s to t, so one step is p @ M."
+assert np.allclose(g_, w_), "Not the right gaps yet. Add up the absolute differences over all states. Each policy should move its own distribution with its own actions."
 `,after:'When nothing pulls you back, the measured gap sits exactly on the bound: that is the worst case. With a pull of 20% it settles near 0.17 and the bound keeps growing. The bound is safe for every task, and so it is loose for most of them.'},
 
 dual:{title:'Dual gradient descent',task:'Write the loop. In each round, take `inner` gradient steps <b>up</b> on $\\mathcal L=\\bar A(\\theta\')-\\lambda\\,(D_{KL}-\\varepsilon)$ with $\\lambda$ fixed. Then update the price: $\\lambda\\leftarrow\\lambda+\\alpha\\,(D_{KL}-\\varepsilon)$, but never below 0.',
@@ -118,16 +122,22 @@ for name, top in [("best spot far away", [1.5, -0.8]), ("best spot inside the li
     print(f"    KL = {kl(x):.3f} (limit 0.1), highest KL on the way = {seen.max():.2f}")
 `,
 solution:[['        # TODO: inner gradient steps on x, then one update of lam','        for _ in range(inner):\n            x = x + lr * (g_sur(x) - lam * g_kl(x))\n        lam = max(0.0, lam + alpha * (kl(x) - eps))']],
-wrong:[[['lam = max(0.0, lam + alpha * (kl(x) - eps))','lam = lam + alpha * (kl(x) - eps)']],[['lam + alpha * (kl(x) - eps)','lam - alpha * (kl(x) - eps)']],[['- lam * g_kl(x)','+ lam * g_kl(x)']]],
+wrong:[[['lam = max(0.0, lam + alpha * (kl(x) - eps))','lam = lam + alpha * (kl(x) - eps)']],[['lam + alpha * (kl(x) - eps)','lam - alpha * (kl(x) - eps)']],[['- lam * g_kl(x)','+ lam * g_kl(x)']],[['        lam = max(0.0,','            lam = max(0.0,']],[['lam + alpha * (kl(x) - eps)','lam + (kl(x) - eps)']]],
 check:r`
 import numpy as np
 k_, gk_ = (lambda x: 2 * x @ x), (lambda x: 4 * x); t_ = np.array([0.9, 1.2, -0.4])
 x_, l_, q_ = dual_descent(lambda x: t_ - x, k_, gk_, 0.05, np.zeros(3), rounds=400)
-assert np.abs(x_).sum() > 1e-9, "x never moved. Take gradient steps on it inside each round."
+assert not np.abs(x_).sum() < 1e-9, "x never moved. Take gradient steps on it inside each round."
 assert np.isfinite(x_).all() and k_(x_) < 1, "The KL runs away. If it is too large, the price must go up, and a price must pull x back."
 assert abs(k_(x_) - 0.05) < 1e-3, f"The KL should end at the limit 0.05, yours ends at {k_(x_):.4f}."
 assert np.allclose(np.cross(x_, t_), 0, atol=1e-6) and x_ @ t_ > 0, "The direction is off. Climb the surrogate and subtract lam times the gradient of the KL."
 r_ = np.linalg.norm(t_) / np.sqrt(.025); assert abs(l_ - (r_ - 1) / 4) < .05, "The final price is not right. Update it once per round, after the inner steps."
+X_, L_ = np.zeros(3), 0.0
+for _ in range(5):
+    for _ in range(4): X_ = X_ + .03 * (t_ - X_ - L_ * gk_(X_))
+    L_ = max(0., L_ + 2. * (k_(X_) - .05))
+x_, l_, q_ = dual_descent(lambda x: t_ - x, k_, gk_, 0.05, np.zeros(3), lr=0.03, alpha=2.0, inner=4, rounds=5)
+assert np.allclose(x_, X_) and abs(l_ - L_) < 1e-9, f"It ends in the right place, but the way there is off. After 5 rounds with lr=0.03, alpha=2 and inner=4 the price should be {L_:.3f}, yours is {l_:.3f}. Use lr, alpha and inner, and change the price once per round, after the inner steps."
 x_, l_, q_ = dual_descent(lambda x: 0.1 * t_ - x, k_, gk_, 0.5, np.zeros(3))
 assert l_ >= 0 and np.allclose(x_, 0.1 * t_, atol=1e-3), "When the limit is not reached, x should end at the best spot with a price of 0. A negative price pushes x away from the old policy."
 `,after:'Far away, the price settles at the value that holds the KL right at the limit, after overshooting it at first. Inside the limit, the price stays 0 and the constraint does nothing. In practice you stop long before it settles, and keep the price for the next policy update.'},
@@ -167,7 +177,7 @@ plain = g * np.linalg.norm(step) / np.linalg.norm(g)
 print("a plain step of the same length gains", round(float(g @ plain / (g @ step)), 2), "times as much, with a KL of", round(float(0.5 * np.mean((Z @ plain)**2)), 3))
 `,
 solution:[['    return v                    # TODO','    return Z.T @ (Z @ v) / len(Z) + damp * v'],['    return g                    # TODO','    x = cg(lambda v: fisher_times(Z, v, damp), g)\n    return np.sqrt(2 * eps / (g @ x)) * x']],
-wrong:[[['Z.T @ (Z @ v) / len(Z) + damp * v','Z.T @ (Z @ v) + damp * v']],[['np.sqrt(2 * eps / (g @ x)) * x','np.sqrt(2 * eps / (g @ fisher_times(Z, g, damp))) * x']],[['np.sqrt(2 * eps / (g @ x)) * x','2 * eps / (g @ x) * x']]],
+wrong:[[['Z.T @ (Z @ v) / len(Z) + damp * v','Z.T @ (Z @ v) + damp * v']],[['np.sqrt(2 * eps / (g @ x)) * x','np.sqrt(2 * eps / (g @ fisher_times(Z, g, damp))) * x']],[['np.sqrt(2 * eps / (g @ x)) * x','2 * eps / (g @ x) * x']],[['fisher_times(Z, v, damp), g)','fisher_times(Z, v), g)']],[['Z.T @ (Z @ v) / len(Z)','(Z.T @ Z / len(Z)) @ v']]],
 check:r`
 import numpy as np
 r_ = np.random.default_rng(5); Z_ = r_.normal(size=(60, 8)) * np.arange(1, 9); g_ = r_.normal(size=8); F_ = Z_.T @ Z_ / 60 + .1 * np.eye(8); v_ = r_.normal(size=8)
@@ -177,6 +187,10 @@ assert np.allclose(a_, F_ @ v_), "fisher_times should equal (Z.T @ Z / N + damp 
 s_ = np.asarray(trust_step(Z_, g_, .02), float); x_ = np.linalg.solve(F_, g_)
 c_ = s_ @ x_ / np.linalg.norm(s_) / np.linalg.norm(x_); assert c_ > .9999, "The direction should be the solution x of F x = g."
 q_ = .5 * s_ @ F_ @ s_; assert abs(q_ - .02) < 1e-6, f"Half of step' F step should be 0.02, yours is {q_:.5f}. The scale is sqrt(2 eps / (g' x)) with x the solution."
+s_ = np.asarray(trust_step(Z_, g_, .02, damp=2.), float); q_ = .5 * s_ @ (F_ + 1.9 * np.eye(8)) @ s_; assert abs(q_ - .02) < 1e-6, "trust_step ignores its damp argument. Pass it on to fisher_times."
+import tracemalloc
+Z_, g_ = r_.normal(size=(4, 1500)), r_.normal(size=1500); tracemalloc.start(); trust_step(Z_, g_, .02); m_ = tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
+assert m_ < 8e6, "The numbers are right, but you built the whole matrix F. Multiply by v first: Z @ v has only N numbers."
 `,after:'You never stored F. Each product costs about as much as one pass over the batch, and 25 of them are enough here. The plain step of the same length promises more reward, but its KL is far above the limit, so the promise is worth little.'},
 
 gate:{title:'Which samples still push?',task:'PPO uses $\\min\\big(\\rho\\hat A,\\ \\text{clip}(\\rho,1-\\varepsilon,1+\\varepsilon)\\hat A\\big)$. Write `still_pushes`: True for the samples whose term still changes when $\\rho$ changes a little. The loop below then drops all the others from the gradient.',

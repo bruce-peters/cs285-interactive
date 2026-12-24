@@ -12,6 +12,10 @@ let ok=true;const t=(n,v,b)=>{ok&&=!!b;console.log(b?'ok  ':'FAIL',n,v)},near=(a
  let bad=0;for(const n of[10,50,200,500])for(const e of[.02,.05,.1,.2])for(let p=.05;p<1;p+=.1)if(m(n,e,p)>h(n,e))bad++;t('1: the bound always holds',bad,bad===0);
  const n=Array.from({length:100},(_,i)=>(i+1)*10).find(n=>m(n,.05,.5)<=.05);t('1: smallest n for the challenge, and the bound',n+' '+L.needed(.05,.05),n>=380&&n<=460&&L.needed(.05,.05)===738);
  const u=rng(2);let k=0;for(let i=0;i<20000;i++)k+=Math.abs(L.measure(u,20,.7)-.7)>=.1-1e-12;t('1: simulated tests agree',f(k/20000,3),near(k/20000,m(20,.1,.7),.015));
+ {const row=(S,N,d)=>Math.sqrt(S)*(1/Math.sqrt(N)+Math.sqrt(Math.log(1/d)/N)),c=d=>(1+Math.sqrt(Math.log(1/d)))/Math.sqrt(Math.log(1/d));t('1: 400 tries miss at most 0.07%; 5% to 1% risk costs 1.4 times',f([100*h(400,.1),Math.log(200)/Math.log(40)],3),near(100*h(400,.1),.07,.005)&&near(Math.log(200)/Math.log(40),1.4,.05));
+ t('1: counts: 1.64 with 100 tries, 0.16 with 10,000; c below 2 for risk under 36%',f([row(36,100,.05),row(36,1e4,.05),c(.36),c(.38)]),near(row(36,100,.05),1.64,.005)&&near(row(36,1e4,.05),.16,.005)&&c(.36)<2&&c(.05)<2&&c(.38)>2);
+ const a=Math.log(20),b=Math.log(144/.05);t('1: union bound over 144 rows: log 3.0 to 8.0, error 1.6 times',f([a,b,Math.sqrt(b/a),row(36,100,.05/144)/row(36,100,.05)]),near(a,3,.01)&&near(b,8,.05)&&near(Math.sqrt(b/a),1.6,.05)&&near(row(36,100,.05/144)/row(36,100,.05),1.4,.15));
+ t('1: bound 14.4 for a count error of 0.16; 2: reward off by 0.27; new error 0.05 settles at 1',f([.9/.01*.16,2*Math.sqrt(Math.log(40)/200),.05/.05]),near(.9/.01*.16,14.4,1e-9)&&near(2*Math.sqrt(Math.log(40)/200),.27,.005))}
  t('1: quiz: 185 picks, 738 readings',[L.needed(.1,.05),Math.ceil(200*Math.log(40))].join(' '),L.needed(.1,.05)===185&&Math.ceil(200*Math.log(40))===738);
  let tail=0;for(const k of[19,20])tail+=L.pmf(20,k,.8);t('1: a gripper with 80% gets 19 or more of 20 in about 7% of demos',f(tail,3),near(tail,.07,.005));t('1: 0.02 per step becomes 0.38',f(.95/.05*.02),near(.95/.05*.02,.38,1e-9))}
 // ---- clip 1: l17-model ----

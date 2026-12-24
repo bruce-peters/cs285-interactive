@@ -39,11 +39,16 @@ for N in [10, 100, 1000, 10000]:
     print(f"{N:5d} {np.abs(diff).max():12.3f} {np.abs(diff - lemma(P, Phat, pi)).max():14.1e} {gamma / (1 - gamma) * step:16.2f} {gamma / (1 - gamma)**2 * l1:20.1f}")
 `,
 solution:[['    return np.zeros(P.shape[:2])                   # TODO','    e = ((P - Phat) @ V).ravel()\n    return gamma * np.linalg.solve(np.eye(e.size) - gamma * state_action(Phat, pi), e).reshape(P.shape[:2])']],
-wrong:[[['gamma * state_action(Phat, pi)','gamma * state_action(P, pi)']],[['((P - Phat) @ V)','((Phat - P) @ V)']],[['    return gamma * np.linalg.solve','    return np.linalg.solve']]],
+wrong:[[['gamma * state_action(Phat, pi)','gamma * state_action(P, pi)']],[['((P - Phat) @ V)','((Phat - P) @ V)']],[['    return gamma * np.linalg.solve','    return np.linalg.solve']],[['return gamma * np.linalg.solve(np.eye(e.size) - gamma * state_action(Phat, pi), e).reshape(P.shape[:2])','return q_values(P, pi) - q_values(Phat, pi)']]],
 check:r`
 import numpy as np
 r_ = np.random.default_rng(21); a_, b_ = r_.dirichlet(np.ones(S) * .4, size=(S, A)), r_.dirichlet(np.ones(S) * .4, size=(S, A)); p_ = r_.dirichlet(np.ones(A), size=S)
-g_ = np.asarray(lemma(a_, b_, p_), float); assert g_.shape == (S, A), f"Return one number per state and action, shape {(S, A)}. Yours is {g_.shape}."
+_q, seen_ = q_values, []
+def q_values(P, pi):
+    seen_.append(P is b_); return _q(P, pi)
+g_ = np.asarray(lemma(a_, b_, p_), float); q_values = _q
+assert not any(seen_), "Do not use the Q-values of the learned model here. V is the real one, and Phat only appears in P - Phat and inside the inverse."
+assert g_.shape == (S, A), f"Return one number per state and action, shape {(S, A)}. Yours is {g_.shape}."
 w_ = q_values(a_, p_) - q_values(b_, p_)
 assert np.abs(g_).max() > 0, "Still all zeros."
 assert not np.allclose(g_, -w_), "The sign is flipped: P minus Phat, in that order."
@@ -108,6 +113,7 @@ for f_ in (fit_blocks(2), fit_blocks(1)):
     assert np.allclose(e_, E_), "The errors of Q are not right. Each round should back up with the learned model Phat, fit, and then replace Q."
     assert n_.max() > 0, "The new errors are all 0. Compare Q_new with the backup that uses the real P."
     assert np.allclose(n_, N_), "The new error is not right. Compare with the backup that uses the real P, from the same old Q."
+    assert not np.allclose(b_[1:], np.array(N_) + gamma * np.array(E_[:-1])), "You multiply the measured error by gamma. The bound may only use the old bound, since you cannot measure the error without knowing Q_star."
     assert np.allclose(b_, B_), "The bound is not right. Only the old bound is multiplied by gamma, not the new error."
 `,after:'With an exact table, the error goes to 0. Samples and blocks each add a new error in every round, and then the error settles at a level above 0. The bound always holds. With samples or blocks it is 2 to 7 times too high here, because the bound assumes that the worst errors of all rounds pile up in the same place.'},
 

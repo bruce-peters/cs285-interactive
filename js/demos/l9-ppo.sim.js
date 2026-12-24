@@ -14,8 +14,10 @@ export const term=(w,A,e,mode)=>mode==='none'?w*A:mode==='clip'?clip(w,e)*A:Math
 export const pushes=(w,A,e,mode)=>mode==='none'||(Math.abs(w-1)<e)||(mode==='ppo'&&(A>0?w<1:w>1));
 export const objective=(D,p,e,mode,old=START)=>D.reduce((t,d)=>t+term(ratio(p,d.a,old),d.A,e,mode),0)/D.length;
 export const LR=.03;
+// Math.exp and Math.log differ in the last digit between browsers. A run without the clip blows such a difference up until the curves look different, so each step is rounded to 1e-5.
+const rnd=v=>Math.round(v*1e5)/1e5;
 export function step(D,p,e,mode,old=START,lr=LR){const g=[0,0,0,0];for(const{a,A}of D){const w=ratio(p,a,old);if(!pushes(w,A,e,mode))continue;for(const j of[0,1]){const z=(a[j]-p.m[j])/p.s[j];g[j]+=w*A*z/p.s[j]/D.length;g[2+j]+=w*A*(z*z-1)/D.length}}
-  const L=Math.hypot(...g),c=Math.min(1,.12/(lr*L||1));return{m:p.m.map((v,j)=>v+lr*c*g[j]),s:p.s.map((v,j)=>Math.max(FLOOR,Math.min(1.5,v*Math.exp(lr*c*g[2+j]))))}}
+  const L=Math.hypot(...g),c=Math.min(1,.12/(lr*L||1));return{m:p.m.map((v,j)=>rnd(v+lr*c*g[j])),s:p.s.map((v,j)=>rnd(Math.max(FLOOR,Math.min(1.5,v*Math.exp(lr*c*g[2+j])))))}}
 // K steps on one batch: the list of policies on the way
 export function train(D,K,e,mode,old=START){const H=[old];for(let i=0;i<K;i++)H.push(step(D,H.at(-1),e,mode,old));return H}
 // many batches in a row, n fresh tries each: average reward after every batch
