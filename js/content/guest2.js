@@ -1,4 +1,4 @@
-// Guest talk 2, Andrea Zanette: statistical foundations of RL. Written from his published papers. There are no slides or transcript.
+// Guest talk 2, Andrea Zanette: statistical foundations of RL. Written from the published papers. There are no slides or transcript.
 import {labs} from './labsg2.js';
 const r=String.raw,A=(id,t)=>`<a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">${t}</a>`;
 export default {

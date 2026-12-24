@@ -1,11 +1,11 @@
-// Guest talk 3, Aviral Kumar. The title says nothing about the topic. Written from his published papers. There are no slides or transcript.
+// Guest talk 3, Aviral Kumar. The title says nothing about the topic. Written from the published papers. There are no slides or transcript.
 import {labs} from './labsg3.js';
 const r=String.raw,A=(id,t)=>`<a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">${t}</a>`;
 export default {
 '1':{title:'From a log to practice, without the drop',slides:['https://arxiv.org/abs/2303.05479','Cal-QL (Nakamoto, Zhai, Singh, Mark, Ma, Finn, Kumar and Levine, 2023)'],
 videoNote:'The title of this video is only "guest lecture", and no slides or transcript were available. So this page <b>cannot say what the talk is about</b>. The topic was picked from papers by Aviral Kumar and co-authors.',
 source:'Written from papers, not from the talk. The robot-arm questions below are practical judgement and do not come from the papers. Main paper:',
-quick:'A good plan for robots: learn from a log first, then practise. But a policy trained with <b>CQL</b> (cautious offline Q-learning) often gets <b>worse</b> when practice starts, because its values are far too low. <b>Cal-QL</b> fixes this with one change: never press a value below what the log already achieved. The topic was picked from his papers. The talk may be about something else.',
+quick:'A good plan for robots: learn from a log first, then practise. But a policy trained with <b>CQL</b> (cautious offline Q-learning) often gets <b>worse</b> when practice starts, because its values are far too low. <b>Cal-QL</b> fixes this with one change: never press a value below what the log already achieved. The topic was picked from papers by Kumar and co-authors. The talk may be about something else.',
 topics:[
 ['The plan: log first, then practice',r`<p>Learning from zero on a real arm is slow and breaks things. A log is cheap, but it limits what you can learn. So you do both: train offline on the log, then let the policy practise and keep training on old and new data together.</p><p>You want two things. Practice should start at the level of the offline policy, and it should improve quickly from there. <a href="#l16-x">The extra page of Lecture 16</a> shows other ways to do this.</p>`],
 ['CQL in two sentences',r`<p>Offline, a value function invents high values for actions that are not in the log. ${A('2006.04779','CQL')} presses $Q$ down on the actions the policy wants to take, and up on the logged ones:</p><p>$\alpha\big(\mathbb E_{a\sim\pi}[Q(s,a)]-\mathbb E_{a\sim\mathcal D}[Q(s,a)]\big)+\text{Bellman error}$</p><p><a href="#l16-2">Lecture 16, clip 2</a> explains it in detail. What matters here: this makes values too low <b>on purpose</b>.</p>`],

@@ -1,4 +1,4 @@
-// Guest talk 1, Eric Mitchell: RL from human feedback. Written from his published papers. There are no slides or transcript.
+// Guest talk 1, Eric Mitchell: RL from human feedback. Written from the published papers. There are no slides or transcript.
 import {labs} from './labsg1.js';
 const r=String.raw,A=(id,t)=>`<a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">${t}</a>`;
 export default {

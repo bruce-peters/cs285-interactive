@@ -1,11 +1,11 @@
-// Guest talk 5, Kevin Frans (2026). The title says nothing about the topic. Written from his published papers. There are no slides or transcript.
+// Guest talk 5, Kevin Frans (2026). The title says nothing about the topic. Written from the published papers. There are no slides or transcript.
 import {labs} from './labsg5.js';
 const r=String.raw,A=(id,t)=>`<a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">${t}</a>`;
 export default {
 '1':{title:'Flow policies that act in one step',slides:['https://arxiv.org/abs/2410.12557','One Step Diffusion via Shortcut Models (Frans, Hafner, Levine and Abbeel, 2024)'],
 videoNote:'The title of this video is only "guest lecture", and no slides or transcript were available. So this page <b>cannot say what the talk is about</b>. The topic was picked from two papers by Kevin Frans that matter for robot policies.',
 source:'Written from papers, not from the talk. The robot-arm questions below are practical judgement and do not come from the papers. Main paper:',
-quick:'Flow and diffusion policies are good at copying demos, but one action needs many network calls. A <b>shortcut model</b> also gets told how long its step is. It learns that one big step must land where two half steps land. After training you choose at run time: 1 call when you are in a hurry, more when you need precision. The topic was picked from his papers. The talk may be about something else.',
+quick:'Flow and diffusion policies are good at copying demos, but one action needs many network calls. A <b>shortcut model</b> also gets told how long its step is. It learns that one big step must land where two half steps land. After training you choose at run time: 1 call when you are in a hurry, more when you need precision. The topic was picked from papers by Frans and co-authors. The talk may be about something else.',
 topics:[
 ['The problem: many calls per action',r`<p>A flow policy starts from random noise and follows a learned velocity to an action. <a href="#l2-x">The extra page of Lecture 2</a> explains how. Many policies use 10 or more small steps, and each step is one call of the network.</p><p>For a robot this is delay. With 20 ms per call, 16 steps take 320 ms, and the camera image is that old when the arm starts to move.</p>`],
 ['Why you cannot just take one big step',r`<p>At the start, $x_0$ is pure noise. It says nothing about which demo it belongs to. So the best velocity the network can learn points at the <b>average</b> demo. One full step lands exactly there.</p><p>With demos that pass a mug on the left or on the right, the average is the mug. The true paths are curved: they first head for the middle and then turn to one side. A big step misses the turn.</p>`],

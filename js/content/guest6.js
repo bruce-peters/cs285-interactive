@@ -1,4 +1,4 @@
-// Guest talk 6, Seohong Park (2026). His site lists the talk as "Is RL Scalable?". Written from his published papers and blog posts. There are no slides or transcript.
+// Guest talk 6, Seohong Park (2026). His site lists the talk as "Is RL Scalable?". Written from the published papers and blog posts. There are no slides or transcript.
 import {labs} from './labsg6.js';
 const r=String.raw,A=(id,t)=>`<a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">${t}</a>`,L=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 export default {
