@@ -9,7 +9,7 @@ export default function mopo(st){
   return{
     controls:[{id:'l',label:'Penalty for not knowing, λ',min:0,max:5,step:.25,value:0,fmt:v=>(+v).toFixed(2)},{id:'n',label:'Logged runs',min:2,max:12,step:1,value:6},{id:'show',type:'choice',label:'Color of the table',value:'u',options:[['u','Color: how unsure the models are, u'],['m','Color: predicted cost']]},{id:'box',type:'toggle',label:'The box is really there',value:true}],
     steps:[
-      {text:'The arm must bring a part from the start to the tray. Black: 6 logged runs, all wide around the middle. From them we fit 5 small models of what a step costs in each cell. Red shows where the 5 models disagree. That is $u$.',set:{l:0,n:6,show:'u',box:true}},
+      {text:'The arm must bring a part from the start to the tray. Black: 6 logged runs, all wide around the middle. From them we fit 5 small models of what a step costs in each cell. The table is red where the 5 models disagree. That is our $u$. (The thick red line comes next.)',set:{l:0,n:6,show:'u',box:true}},
       {text:'Plan inside the model without a penalty (red line). Color is now the predicted cost. The model sees nothing special in the middle, since no log went there. So the straight way looks best, and the arm hits the box. A planner finds such blind spots quickly.',set:{l:0,n:6,show:'m',box:true}},
       {text:'MOPO: subtract $\\lambda u$ from the reward. At $\\lambda=1$ the middle costs more than the way around it. The arm arrives, and its run costs less than every logged one.',set:{l:1,n:6,show:'u',box:true}},
       {text:'Turn $\\lambda$ up to 5. The plan now stays on cells that the logs cover well. That is safe, and a bit longer than it has to be.',set:{l:5,n:6,show:'u',box:true}},

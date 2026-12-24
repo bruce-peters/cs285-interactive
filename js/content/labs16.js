@@ -42,7 +42,7 @@ check:r`
 import numpy as np
 _g = np.random.default_rng(1); _q = _g.normal(size=41) * 3 + 1
 _f = lambda v, t: (np.where(_q > v, t, 1 - t) * (v - _q)**2).sum()
-assert abs(expectile(_q, .5) - _q.mean()) < 1e-6, "At tau = 0.5 all weights are equal, so the answer is the plain mean."
+assert abs(expectile(_q, .5) - _q.mean()) < 1e-6, "At tau = 0.5 all weights are equal, so the answer is the plain mean, not the median. Did you divide by the sum of the weights?"
 assert abs(expectile(_q, .9) - expectile(_q, .1)) > 1e-6, "The result does not change with tau."
 assert expectile(_q, .9) > _q.mean(), "With tau = 0.9 the values above V should count more. Yours pulls V down."
 assert abs(expectile(np.array([-10., 10.]), .985) - 9.7) < 1e-3, f"For the values -10 and 10 with tau = 0.985 the expectile is 9.7. You got {expectile(np.array([-10., 10.]), .985):.2f}. An expectile is not a quantile."
@@ -93,7 +93,7 @@ def _num(al):
     return G
 _z = np.asarray(cql_grad(_Q.copy(), _a, _y, 0.0), float)
 assert _z.shape == (5, 4), f"The gradient has the shape of Q, (5, 4). Yours is {_z.shape}."
-assert np.allclose(_z, _num(0.0), atol=1e-6), "With alpha = 0 only the logged action has a gradient, and it is Q - y."
+assert np.allclose(_z, _num(0.0), atol=1e-6), "With alpha = 0 only the logged action has a gradient, and it is Q - y. There is no factor 2, and no division by the number of rows."
 _got, _w = np.asarray(cql_grad(_Q.copy(), _a, _y, .7), float), _num(.7)
 _o = np.ones((5, 4), bool); _o[_i, _a] = False
 assert np.allclose(_got[_o], _w[_o], atol=1e-5), "The unlogged actions are off. Their gradient is +alpha times their softmax share in the row, so a gradient step pushes them down."
@@ -101,7 +101,7 @@ assert np.allclose(_got, _w, atol=1e-5), "The logged action is off. It gets alph
 assert np.allclose(np.asarray(cql_grad(_Q + 800.0, _a, _y + 800.0, .7), float), _w, atol=1e-4), "Large Q-values overflow. Subtract the largest value of each row before you take the exponential."
 `,after:'With alpha 0 the fit is perfect for grips 0 to 2, and the policy still picks grip 5, because its first guess was never touched. A small alpha sinks the untried grips, and the policy picks grip 1. With alpha 2 the penalty wins over the data: it picks grip 0, which the operators used most.'},
 
-careful:{title:'An ensemble that knows where it is blind',task:'Write `careful_cost`. For each of 5 seeds, fit a ridge regression from `lab16.features(X, seed)` to the measured cost `y`, and predict the cost of all `cells`. Return the mean of the 5 predictions **plus** `lam` times their standard deviation. Costs are negative rewards, so this is the MOPO rule $\\tilde r=r-\\lambda u$.',
+careful:{title:'An ensemble that knows where it is blind',task:'Write `careful_cost`. For each of 5 seeds, fit a ridge regression from `lab16.features(X, seed)` to the measured cost `y`, and predict the cost of all `cells`. Return the mean of the 5 predictions **plus** `lam` times their standard deviation. Costs are negative rewards, so this is the MOPO rule $\\tilde r=r-\\lambda u$, with disagreement as $u$.',
 hint:['One loop over the seeds. Each round gives one prediction per cell. Collect the 5 arrays in a list.','F = lab16.features(X, m); w = np.linalg.solve(F.T @ F + 0.1 * np.eye(F.shape[1]), F.T @ y); the prediction is lab16.features(cells, m) @ w.','After the loop: P = np.array(P); return P.mean(0) + lam * P.std(0)'],
 starter:r`import numpy as np
 import lab, lab16
@@ -123,7 +123,7 @@ middle = [careful_cost(X, y, np.array([[11, 7]]), lam) for lam in (0.0, 1.0)]
 print("middle of the table: prediction", middle[0].round(2), " spread", (middle[1] - middle[0]).round(2))
 `,
 solution:[['    # TODO: fit one ridge regression per seed (add 0.1 to the diagonal), predict, combine\n    return np.ones(len(cells))','    P = []\n    for m in range(models):\n        F = lab16.features(X, m)\n        w = np.linalg.solve(F.T @ F + 0.1 * np.eye(F.shape[1]), F.T @ y)\n        P.append(lab16.features(cells, m) @ w)\n    P = np.array(P)\n    return P.mean(0) + lam * P.std(0)']],
-wrong:[[['P.mean(0) + lam * P.std(0)','P.mean(0) - lam * P.std(0)']],[['P.mean(0) + lam * P.std(0)','P.mean(0) + P.std(0)']],[['P.mean(0) + lam * P.std(0)','P.max(0)']],[['P.mean(0) + lam * P.std(0)','P.mean(0) + lam * P.std()']],[['lab16.features(X, m)','lab16.features(X, 0)'],['lab16.features(cells, m)','lab16.features(cells, 0)']]],
+wrong:[[['P.mean(0) + lam * P.std(0)','P.mean(0) - lam * P.std(0)']],[['P.mean(0) + lam * P.std(0)','P.mean(0) + lam * P.var(0)']],[['P.mean(0) + lam * P.std(0)','P.mean(0) + P.std(0)']],[['P.mean(0) + lam * P.std(0)','P.max(0)']],[['P.mean(0) + lam * P.std(0)','P.mean(0) + lam * P.std()']],[['lab16.features(X, m)','lab16.features(X, 0)'],['lab16.features(cells, m)','lab16.features(cells, 0)']]],
 check:r`
 import numpy as np, lab16
 _X, _y = lab16.table_logs(seed=5); _c = lab16.CELLS[::7]
@@ -131,17 +131,17 @@ def _p(m):
     F = lab16.features(_X, m); G = lab16.features(_c, m)
     return G @ np.linalg.solve(F.T @ F + .1 * np.eye(F.shape[1]), F.T @ _y)
 _P = np.array([_p(m) for m in range(5)])
-_a, _b = np.asarray(careful_cost(_X, _y, _c, 0.0), float), np.asarray(careful_cost(_X, _y, _c, 1.0), float)
+_a, _b = np.asarray(careful_cost(_X, _y, _c, 0.0), float), np.asarray(careful_cost(_X, _y, _c, 1.5), float)
 assert _a.shape == (len(_c),), f"Return one cost per cell, shape ({len(_c)},). Yours is {_a.shape}."
 assert not np.allclose(_a, 1), "All costs are still 1."
 assert not np.allclose(_b, _a), "lam changes nothing. Either it is not used, or all 5 models give the same prediction. Use the seed m in the features."
 assert (_b - _a).mean() > 0, "The penalty has the wrong sign. These are costs, so not knowing must make a cell more expensive."
 assert np.std(_b - _a) > 1e-6, "The penalty must differ from cell to cell. Take the standard deviation over the models (axis 0)."
-assert np.allclose(_a, _P.mean(0), atol=1e-4), "With lam = 0 the result should be the mean prediction of the 5 models."
-assert np.allclose(_b, _P.mean(0) + _P.std(0), atol=1e-4), "The penalty does not match lam times the standard deviation of the 5 predictions."
+assert np.allclose(_a, _P.mean(0), atol=1e-4), "With lam = 0 the result should be the mean prediction of the 5 models. Check the 0.1 on the diagonal, the seeds 0 to 4, and that a model uses the same seed for X and for cells."
+assert np.allclose(_b, _P.mean(0) + 1.5 * _P.std(0), atol=1e-4), "The penalty does not match lam times the standard deviation of the 5 predictions, which is P.std(0). It is not the variance."
 `,after:'Without the penalty the path (grey) runs into the area that nobody logged, and there is a box in it. With lambda 2 the red path stays near the black dots. The models never saw the box. They only disagree where they have no data, and that is enough.'},
 
-awr:{title:'From values to a policy: advantage weighted regression',task:'Write `awr`. Three steps: fit $V(s)$ by least squares on the results `R`; weight each logged step by $w_i=\\min(e^{(R_i-V(s_i))/\\lambda},20)$; fit the policy $a=\\phi(s)W$ to the logged actions by <b>weighted</b> least squares, so that it minimizes $\\sum_i w_i(\\phi(s_i)W-a_i)^2$.',
+awr:{title:'From values to a policy: advantage weighted regression',task:'Write `awr`. Three steps: fit $V(s)$ by least squares on the results `R`; weight each logged step by $w_i=\\min(e^{(R_i-V(s_i))/\\lambda},20)$ (20 is the cap in the AWR paper); fit the policy $a=\\phi(s)W$ to the logged actions by <b>weighted</b> least squares, so that it minimizes $\\sum_i w_i(\\phi(s_i)W-a_i)^2$.',
 hint:['V is an ordinary least-squares fit of R on the features. The advantage is R minus the prediction.','Weighted least squares: multiply each row of F and each action by the square root of its weight, then call np.linalg.lstsq.','r = np.sqrt(w); W = np.linalg.lstsq(F * r[:, None], A * r, rcond=None)[0]'],
 starter:r`import numpy as np
 
@@ -173,7 +173,7 @@ for lam in [10.0, 0.5, 0.2, 0.05, 0.02]:
 print("best possible:      average result", round((1 - 1.2 * s).mean(), 2))
 `,
 solution:[['    # TODO: V by least squares, weights from the advantage, then a weighted fit of A\n    W = np.linalg.lstsq(F, A, rcond=None)[0]          # this is plain cloning\n    return W','    V = F @ np.linalg.lstsq(F, R, rcond=None)[0]\n    w = np.minimum(np.exp((R - V) / lam), 20)\n    r = np.sqrt(w)\n    return np.linalg.lstsq(F * r[:, None], A * r, rcond=None)[0]']],
-wrong:[[['np.exp((R - V) / lam)','np.exp(R / lam)']],[['np.minimum(np.exp((R - V) / lam), 20)','np.exp((R - V) / lam)']],[['    r = np.sqrt(w)','    r = w']],[['np.exp((R - V) / lam)','np.exp((V - R) / lam)']],[['(R - V) / lam','(R - V) * lam']]],
+wrong:[[['np.exp((R - V) / lam)','np.exp(R / lam)']],[['np.exp((R - V) / lam)','np.exp((R - R.mean()) / lam)']],[['np.minimum(np.exp((R - V) / lam), 20)','np.exp(np.minimum((R - V) / lam, 20))']],[['np.minimum(np.exp((R - V) / lam), 20)','np.exp((R - V) / lam)']],[['    r = np.sqrt(w)','    r = w']],[['np.exp((R - V) / lam)','np.exp((V - R) / lam)']],[['(R - V) / lam','(R - V) * lam']]],
 check:r`
 import numpy as np
 _g = np.random.default_rng(7); _S = _g.random(80); _A = _g.normal(size=80); _R = 3 * _S + _g.normal(size=80) * .4
@@ -187,8 +187,9 @@ _F = phi(_S); assert not np.allclose(_w, np.linalg.lstsq(_F, _A, rcond=None)[0],
 assert not np.allclose(_w, _ref(.3, V=0 * _S), atol=1e-6), "Subtract V(s). Without it, easy parts get large weights even when the grip was poor."
 assert not np.allclose(_w, _ref(.3, sg=-1), atol=1e-6), "The sign is reversed. Steps that went better than expected should count more."
 assert not np.allclose(_w, _ref(.3, pw=1), atol=1e-6), "You multiplied rows and targets by w, so the squared error is weighted by w squared. Use the square root of w."
-assert np.allclose(_w, _ref(.3), atol=1e-5), "The policy does not match. Check the division by lambda and the cap at 20."
-assert np.allclose(np.asarray(awr(_S, _A, _R, .08), float), _ref(.08), atol=1e-5), "With a small lambda the result is off. Cap the weights at 20 with np.minimum."
+assert not np.allclose(_w, _ref(.3, V=0 * _S + _R.mean()), atol=1e-6), "You subtracted one average for all states. V must depend on the state: fit R on the features."
+assert np.allclose(_w, _ref(.3), atol=1e-5), "The policy does not match. V is a fit of R on F. The weight is exp((R - V) / lam), at most 20. Then multiply the rows of F and the actions A by the same square root of w."
+assert np.allclose(np.asarray(awr(_S, _A, _R, .08), float), _ref(.08), atol=1e-5), "With a small lambda the result is off. The weight itself must be at most 20, not the number inside the exponential."
 `,after:'With a large lambda you get the soft grip of the operators back. At 0.2 to 0.05 the force moves about half of the way to the best one. No new force was tried. The policy only learned which logged grips to believe. With lambda 0.02 the cap at 20 makes many good and lucky grips count the same.'},
 
 bestof:{title:'Best of K, and when K is too large',task:'Write `best_of`. For each state, draw `K` noise values from a standard normal, turn them into actions with `lab16.cloned(s, w)`, score them with the critic, and return the action with the highest score.',
@@ -209,16 +210,18 @@ for K in [1, 2, 4, 8, 16, 32, 64, 128, 256]:
     print(f"{K:4d}   {lab16.critic(S, a).mean():8.2f}   {lab16.real(S, a).mean():10.2f}   {(a - S > 1.1).mean():12.0%}")
 `,
 solution:[['    # TODO\n    return lab16.cloned(S, rng.normal(size=len(S)))','    a = lab16.cloned(S[:, None], rng.normal(size=(len(S), K)))\n    q = critic(S[:, None], a)\n    return a[np.arange(len(S)), q.argmax(1)]']],
-wrong:[[['q.argmax(1)','q.argmin(1)']],[['rng.normal(size=(len(S), K))','rng.normal(size=(1, K))']],[['rng.normal(size=(len(S), K))','rng.uniform(-1, 1, size=(len(S), K))']]],
+wrong:[[['q.argmax(1)','q.argmin(1)']],[['q.argmax(1)','a.argmax(1)']],[['critic(S[:, None], a)','critic(0 * S[:, None], a)']],[['rng.normal(size=(len(S), K))','rng.normal(size=(1, K))']],[['rng.normal(size=(len(S), K))','rng.uniform(-1, 1, size=(len(S), K))']]],
 check:r`
 import numpy as np, lab16
-_S = np.linspace(-.3, .3, 4000); _c = lambda s, a: -(a - s - .7)**2
+_S = np.linspace(-2, 2, 4000); _c = lambda s, a: -(a - s - .7)**2
 _a = np.asarray(best_of(_S, 16, _c, np.random.default_rng(3)), float)
 assert _a.shape == (4000,), f"Return one action per state, shape (4000,). Yours is {_a.shape}."
 assert len(np.unique((_a - _S).round(6))) > 2000, "All states share the same noise. Draw K new values for every state."
-assert _c(_S, _a).mean() > -.05, "The returned actions do not score well. Take the one with the highest critic value in each row."
+assert _c(_S, _a).mean() > -.05, "The returned actions do not score well. In each row, take the action with the highest critic value. The clone and the critic both need the state of that row."
 _t = np.asarray(best_of(_S, 1, _c, np.random.default_rng(4)), float) - _S
 assert abs((_t < 0).mean() - .65) < .04 and _t.max() > 1.0, "With K = 1 the result must look like the cloned policy, so the noise must come from a standard normal."
 _h = np.asarray(best_of(_S, 64, lambda s, a: a, np.random.default_rng(5)), float) - _S
 assert .95 < _h.mean() < 1.1, "With K = 64 and a critic that likes large values, the largest of the 64 draws should win."
+_l = np.asarray(best_of(_S, 64, lambda s, a: -a, np.random.default_rng(6)), float) - _S
+assert -1.35 < _l.mean() < -1.1, "With a critic that likes small values, the smallest of the 64 draws should win. Score with the critic you are given, and return the action it likes best."
 `,after:'The critic\'s number grows with every K. The real reward grows too, and then falls. Out of 256 draws, a few land past the end of the tool, where the critic is wrong, and it chooses exactly those. K is a safety setting: pick it on the robot, not from the critic.'}};

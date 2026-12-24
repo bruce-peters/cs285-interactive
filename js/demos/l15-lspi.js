@@ -13,7 +13,7 @@ export default function lspi(st){
   return{
     controls:[{id:'left',label:'Moves to the left in the log',min:0,max:.5,step:.01,value:.2,fmt:v=>Math.round(v*100)+'%'},{id:'n',label:'Logged moves, N',min:100,max:3000,step:100,value:600},{id:'k',label:'Rounds of improvement',min:1,max:ROUNDS,step:1,value:6},{id:'seen',type:'toggle',label:'Only moves the log contains',value:false}],
     steps:[
-      {text:'The same rail. Now each stop has two bars: the cost still to pay after moving right, and after moving left. Low is good. The policy (arrows) takes the lower bar, and the red ball follows it to the tray.',set:{left:.2,n:600,k:6,seen:false}},
+      {text:'The same rail. Now each stop has two bars: the cost still to pay after moving right, and after moving left. Low is good. The policy (arrows) takes the lower bar, shown in red, and the ball follows it to the tray.',set:{left:.2,n:600,k:6,seen:false}},
       {text:'Black dots are logged moves. Here both moves were tried at every stop. The learned policy costs 9.1 on average and the old controller 13.2. No new data was needed.',set:{left:.2,n:600,k:6,seen:false}},
       {text:'Now an old controller that almost always went right. At many stops nobody moved left (no dots). Those bars have height 0, so moving left looks <b>free</b>. The ball turns around and never arrives.',set:{left:.02,n:600,k:6,seen:false}},
       {text:'It takes very little. Here one stop near the tray never saw a left move. The policy goes there on purpose, and so every run ends in front of the tray.',set:{left:.1,n:600,k:6,seen:false}},

@@ -1,7 +1,7 @@
 // Python exercises for Lecture 15.
 const r=String.raw;
 export const labs={
-phantom:{title:'A target that only trusts the log',task:'Write `target`, the number that $Q(s,a)$ is pulled toward: $r+0.9\\max_{a\'}Q(s\',a\')$. With `trust=True`, take the max only over actions that were logged in $s\'$. The table `Q` starts with small random guesses, like a fresh network. Logged entries get corrected. The others never do.',
+phantom:{title:'A target that only trusts the log',task:'Write `target`, the number that $Q(s,a)$ is pulled toward: $r+0.9\\max_{a\'}Q(s\',a\')$. With `trust=True`, take the max only over actions that were logged in $s\'$. If the run ended with this move (`done`), there is no next state, so the target is just $r$. The table `Q` starts with small random guesses, like a fresh network. Logged entries get corrected. The others never do.',
 hint:['There are three cases: the run is over, any action may be used, or only the logged ones.','logged[s2] is a list of action numbers. Q[s2] is an array of 4 numbers, so Q[s2][logged[s2]] picks the logged entries.','if done: return r. Otherwise: q = Q[s2][logged[s2]] if trust else Q[s2], and return r + GAMMA * q.max()'],
 starter:r`import numpy as np
 import lab
@@ -58,7 +58,7 @@ for trust, color in [(False, "grey"), (True, "red")]:
     lab.show(at(route), color)
 `,
 solution:[['    # TODO\n    return 0.0','    if done:\n        return r\n    q = Q[s2][logged[s2]] if trust else Q[s2]\n    return r + GAMMA * q.max()']],
-wrong:[[['Q[s2][logged[s2]] if trust else Q[s2]','Q[s2]']],[['    if done:\n        return r\n','    if done:\n        return r + GAMMA * Q[s2].max()\n']],[['q.max()','q.mean()']],[['r + GAMMA * q.max()','r + q.max()']]],
+wrong:[[['Q[s2][logged[s2]] if trust else Q[s2]','Q[s2]']],[['Q[s2][logged[s2]] if trust else Q[s2]','np.where(np.isin(np.arange(4), logged[s2]), Q[s2], 0) if trust else Q[s2]']],[['    if done:\n        return r\n','    if done:\n        return r + GAMMA * Q[s2].max()\n']],[['q.max()','q.mean()']],[['r + GAMMA * q.max()','r + q.max()']]],
 check:r`
 import numpy as np
 _Q = {0: np.array([.2, .9, .4, .1]), 1: np.array([5., 1., 2., 3.])}; _L = {0: [0, 2], 1: [1]}
@@ -67,6 +67,7 @@ assert abs(_t(.5, 0, True, True) - .5) < 1e-9 and abs(_t(.5, 0, True, False) - .
 assert abs(_t(.5, 0, False, False) - (.5 + .9 * .9)) < 1e-9, f"With trust=False, use the largest of all 4 values, times 0.9. Expected {.5 + .81:.2f}, got {_t(.5, 0, False, False):.2f}."
 assert abs(_t(0., 0, False, True) - .36) < 1e-9, f"With trust=True, actions 0 and 2 were logged here, with values 0.2 and 0.4. The target should be 0.36, yours is {_t(0., 0, False, True):.2f}."
 assert abs(_t(1., 1, False, True) - 1.9) < 1e-9, "Only action 1 was logged in this state, so its value is the one to use."
+assert abs(float(target({0: np.array([-3., -1., -2., -4.])}, {0: [0, 2]}, 0., 0, False, True)) + 1.8) < 1e-9, "With negative values, an action without data must not count as 0. Leave it out of the max."
 _route = learn(True)[1]
 assert _route[-1] == goal and len(_route) - 1 == 8, "The red route should reach the tray in 8 moves."
 `,after:'Each logged run takes 16 moves. With the safe target the route takes 8: it joins the good half of each. With the plain max, the arm follows a random guess that no data ever corrected. That is why a good fit on the log is not enough.'},
@@ -178,10 +179,10 @@ for s, a, s2 in zip(_S, _A, _S2):
 _qd = np.linalg.solve(_I - GAMMA * _cd / _k[:, None], _rr / _k)
 assert np.abs(_w).max() > 0, "The weights are still all zero."
 assert np.abs(_w[_ok] - _qd[_ok]).max() > .05, "You used the logged action again for the next state. The next action must come from the policy: policy[S2]."
-assert _e < .05, f"The values are off by up to {_e:.2f}. Check gamma, and that you solve (P.T @ P - gamma P.T @ P2) w = P.T @ R. Minimizing |(P - gamma P2) w - R|^2 is a different problem and gives another answer."
+assert _e < .05, f"The values are off by up to {_e:.2f}. Check gamma, the next action policy[S2], the 1e-6 on the diagonal, and that you solve (P.T @ P - gamma P.T @ P2) w = P.T @ R. Minimizing |(P - gamma P2) w - R|^2 is a different problem and gives another answer."
 `,after:'With 30% left moves in the log the policy is right at every stop. With 2% it goes left wherever nobody tried it, because no data means a weight of 0, and 0 beats every real cost. The policy expects a tiny cost and gets the worst one.'},
 
-kl:{title:'Forward and reverse KL',task:'Write `kls`. Both inputs are histograms over the same bins. Return the forward KL $D(\\pi_\\beta\\|\\pi)$ and the reverse KL $D(\\pi\\|\\pi_\\beta)$. The code then fits one Gaussian bump to data with two bumps, once with each.',
+kl:{title:'Forward and reverse KL',task:'Write `kls`. Both inputs are histograms over the same bins. Return two numbers: the forward KL $D(\\pi_\\beta\\|\\pi)$ and the reverse KL $D(\\pi\\|\\pi_\\beta)$. The code then fits one Gaussian bump to data with two bumps, once with each.',
 hint:['A KL is an average of a log ratio. The distribution on the left does the averaging and sits on top of the ratio.','Forward: sum of beta * log(beta / pi). For the reverse, swap the two.','return (beta * np.log(beta / pi)).sum(), (pi * np.log(pi / beta)).sum()'],
 starter:r`import numpy as np
 
@@ -214,7 +215,7 @@ _F, _R = .5 * np.log(5) + .2 * np.log(1 / 3), .1 * np.log(.2) + .6 * np.log(3)
 _f, _r = kls(_a, _b)
 assert abs(_f) + abs(_r) > 0, "Both are still 0."
 assert not (abs(_f - _R) < 1e-9 and abs(_r - _F) < 1e-9), "The two are swapped. Forward averages over the data, beta. Reverse averages over the policy, pi."
-assert abs(_f - _F) < 1e-9, f"The forward KL should be {_F:.3f} here, yours is {_f:.3f}. A KL is never negative."
-assert abs(_r - _R) < 1e-9, f"The reverse KL should be {_R:.3f} here, yours is {_r:.3f}. Did you keep the pi * log(pi) part?"
+assert abs(_f - _F) < 1e-9, f"The forward KL should be {_F:.3f} here, yours is {_f:.3f}. Weight each log ratio by beta, use the natural log, and add up."
+assert abs(_r - _R) < 1e-9, f"The reverse KL should be {_R:.3f} here, yours is {_r:.3f}. Weight each log(pi / beta) by pi, and add up. Did you keep the pi * log(pi) part?"
 assert np.allclose(kls(_a, _a), 0), "The KL of a distribution with itself is 0."
 `,after:'Forward KL must give every logged grip some chance, so the single bump goes wide and much of it lands between the two spots. Reverse KL picks one spot. With a strong constraint it takes the spot with more data, with a weaker one the spot that pays more.'}};
