@@ -102,7 +102,7 @@ _h = refit(_e, -.5, 5)
 assert np.allclose(_h, np.array([4, 2, 0, 1, 0]) / 7), f"With alpha = -0.5 and counts 16, 4, 1 the shares should be 4/7, 2/7, 1/7. You got {np.round(_h, 3)}."
 _z = refit(_e, 0.0, 5)
 assert np.allclose(_z, np.array([16, 4, 0, 1, 0]) / 21), "With alpha = 0 nothing is skewed, so you should get the plain fit back."`,
-wrong:[[['p[ends] ** alpha','p[ends] ** -alpha']],[['return q / q.sum()','return q / len(ends)']],[['    q = np.bincount(ends, weights=w, minlength=cells)\n    return q / q.sum()','    return w / w.sum()']],[['    w = p[ends] ** alpha\n    q = np.bincount(ends, weights=w, minlength=cells)','    q = p ** alpha']],[['p[ends] ** alpha','p[ends] ** (alpha - 1)']]],
+wrong:[[['p[ends] ** alpha','p[ends] ** -alpha']],[['return q / q.sum()','return q / len(ends)']],[['    q = np.bincount(ends, weights=w, minlength=cells)\n    return q / q.sum()','    return w / w.sum()']],[['    w = p[ends] ** alpha\n    q = np.bincount(ends, weights=w, minlength=cells)','    q = p ** alpha']],[['p[ends] ** alpha','p[ends] ** (alpha - 1)']],[['    q = np.bincount(ends, weights=w, minlength=cells)','    q = np.zeros(cells)\n    q[ends] += w']]],
 after:'Without a skew the goals hardly leave the left end. With alpha = -1 they cover the whole rail. The loop never sees where the rail ends or how long it is. Note what alpha = -1 does here: every reached cell gets the same share, however often it was visited.'},
 
 smm:{title:'State marginal matching',task:'Write the loop of this clip. Each round: reward $\\tilde r(s)=\\log p^\\star(s)-\\log p_\\pi(s)$, plan the best path for it, then fit the density to <b>all</b> states so far. Return the average of all policies. `lab14.best` does the planning on a table with three rooms.',
@@ -162,7 +162,7 @@ _c = np.corrcoef(_x, _y)[0, 1]
 assert _c > .9, "In later rounds the reward should be low where ANY earlier policy spent time. Fit the density to mix, which holds all states so far, and subtract its log."
 _k = lab14.kl(smm(_u, 60, np.random.default_rng(2)), _u)
 assert _k < .4, f"After 60 rounds the KL to a uniform target should be well below 0.4 bits. You got {_k:.2f}. How strongly do you smooth the density? 2% is enough."`,
-wrong:[[['density = 0.98 * mix','density = 0.98 * d']],[['np.log(target) - np.log(density)','np.log(density) - np.log(target)']],[['np.log(target) - np.log(density)','-np.log(density)']],[['mix += (d - mix) / k','mix = d']]],
+wrong:[[['density = 0.98 * mix','density = 0.98 * d']],[['np.log(target) - np.log(density)','np.log(density) - np.log(target)']],[['np.log(target) - np.log(density)','-np.log(density)']],[['mix += (d - mix) / k','mix = d']],[['mix += (d - mix) / k','mix = 0.5 * mix + 0.5 * d if k > 1 else d']]],
 after:'One policy is a single path, so its KL is large. The average of many comes close to any target you like. Change `density` to use `d` and run it again: the KL gets stuck near 1 bit however many rounds you add. On a robot you keep all policies and pick one at random before each run.'},
 
 diayn:{title:'The DIAYN reward',task:'Write `diayn_reward`. From counts of which skill was in which cell, estimate $q(z|s)$ and return $r(s,z)=\\log q(z|s)-\\log p(z)$ for every skill and cell, with all skills equally likely. The code trains six skills on it.',
@@ -270,5 +270,5 @@ for _ in range(1500):
     one_try(_a, _s, 10, _g)
 _e = np.mean([len(w) - 1 - _d[c] for c, w in _a.items()])
 assert _e < 8, f"The stored ways are on average {_e:.0f} moves longer than they need to be. Replace a way when you find a shorter one."`,
-wrong:[[['archive[c] = list(way)','archive[c] = way']],[[' or len(way) < len(archive[c])','']],[['1 / np.sqrt(seen[c] + 1)','1.0']],[['1 / np.sqrt(seen[c] + 1)','np.sqrt(seen[c] + 1)']],[['len(way) < len(archive[c])','len(way) > len(archive[c])']]],
+wrong:[[['archive[c] = list(way)','archive[c] = way']],[[' or len(way) < len(archive[c])','']],[['1 / np.sqrt(seen[c] + 1)','1.0']],[['1 / np.sqrt(seen[c] + 1)','1 / (seen[c] + 1)']],[['1 / np.sqrt(seen[c] + 1)','np.sqrt(seen[c] + 1)']],[['len(way) < len(archive[c])','len(way) > len(archive[c])']]],
 after:'After 500 tries of 10 moves almost all of the maze is known, and every cell comes with a way to reach it. Here going back means replaying a list, which only works in a world without noise. With noise you need a policy that can reach a given cell, and this is where goal-reaching and exploration meet.'}};

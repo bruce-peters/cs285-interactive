@@ -52,7 +52,7 @@ for _ in range(30):
     _w = _s.argmax()
     _t = _q - .02 * (_q + (5 * (_F[_w] - _f) if _s[_w] > _f @ _q else 0))
     assert np.allclose(step(_q, _f, _F, _D, lr=.02, C=5.0), _t), "Wrong on a random problem. The worst rival is the argmax of F @ psi + D. Compare that score with f_star @ psi."`,
-wrong:[[['score = F @ psi + D','score = F @ psi']],[['C * (F[worst] - f_star)','C * (f_star - F[worst])']],[['if score[worst] > f_star @ psi:','if True:']],[['np.argmax(score)','np.argmin(score)']]],
+wrong:[[['score = F @ psi + D','score = F @ psi']],[['C * (F[worst] - f_star)','C * (f_star - F[worst])']],[['if score[worst] > f_star @ psi:','if True:']],[['np.argmax(score)','np.argmin(score)']],[['np.argmax(score)','np.argmax(F @ psi)']],[['if score[worst] >','if F[worst] @ psi >']]],
 after:'For "around" the expert leads every rival, and both features count about the same. For "straight over" the first number is negative: this expert seems to like the laptop. The half-hearted one has a negative lead for every psi, because some other way is always better, so the result is only a compromise. $C$ sets how much a broken margin costs. That is the slack the slide mentions.'},
 
 maxent:{title:'MaxEnt IRL on a table',task:'Write the two missing pieces. `visits` runs a policy forward and adds up the chance of being in each cell. `gradient` compares the demonstrations with it: $\\nabla_\\psi\\mathcal L=\\mu_{\\text{demo}}(s)-\\mu_\\psi(s)$ for one reward number per cell.',
@@ -115,7 +115,7 @@ assert abs(_h[1] - 1.5) < 1e-9, f"Cell 1 is visited 2 times in the first demo an
 assert np.allclose(_h[:4], [1, 1.5, 1, .5]), f"For demos {_d} the first four entries should be 1, 1.5, 1, 0.5. You got {np.round(_h[:4], 2)}."
 _k = np.arange(lab20.N) / 10
 assert np.allclose(gradient(_d, _k), _h - _k), "The gradient is demonstrations minus policy: subtract mu."`,
-wrong:[[['        np.add.at(q, lab20.NEXT, p[:, None] * pi[t])','        q[lab20.NEXT] += p[:, None] * pi[t]']],[['pi[t])\n        p = q','pi[-1 - t])\n        p = q']],[['return m - mu','return mu - m']],[['np.add.at(m, P, 1 / len(demos))','np.add.at(m, P, 1)']],[['np.add.at(m, P, 1 / len(demos))','m[P] += 1 / len(demos)']]],
+wrong:[[['        np.add.at(q, lab20.NEXT, p[:, None] * pi[t])','        q[lab20.NEXT] += p[:, None] * pi[t]']],[['pi[t])\n        p = q','pi[-1 - t])\n        p = q']],[['return m - mu','return mu - m']],[['pi[t])\n        p = q','pi[0])\n        p = q']],[['np.add.at(m, P, 1 / len(demos))','np.add.at(m, P, 1)']],[['np.add.at(m, P, 1 / len(demos))','m[P] += 1 / len(demos)']]],
 after:'The likelihood goes up at every step, and the goal gets the largest number. The straight row gets a clear minus, since the policy wanted to go there and the demonstrations never did. The front rows stay near 0, because neither of them goes there. That is the thing to remember: 0 here means "no evidence".'},
 
 weights:{title:'Importance weights for a lazy policy',task:'Write `gradient` for one reward weight $\\psi$, the price of being close to the laptop. The paths come from a policy that is not up to date. Weight path $j$ by $w_j=\\exp(r_\\psi(\\tau_j))/\\pi(\\tau_j)$ and return the weighted mean closeness minus that of the demonstrations.',
@@ -165,7 +165,7 @@ _g = np.random.default_rng(0)
 _F, _R, _q = _g.random(9), _g.normal(size=9), _g.normal(size=9)
 _w = np.exp(_R - _q)
 assert abs(float(gradient(.3, _F, _R, _q)) - (_w @ _F / _w.sum() - .3)) < 1e-9, "Wrong on random numbers. Each weight is exp(R - logpi), and you divide by the sum of the weights."`,
-wrong:[[['lw = R - logpi','lw = R']],[['lw = R - logpi','lw = -logpi']],[['np.exp(lw - lw.max())','np.exp(lw)']],[['/ np.sum(w) - f_demo','/ len(w) - f_demo']],[['lw = R - logpi','lw = R + logpi']],[['np.sum(w * F) / np.sum(w) - f_demo','f_demo - np.sum(w * F) / np.sum(w)']]],
+wrong:[[['lw = R - logpi','lw = R']],[['lw = R - logpi','lw = -logpi']],[['np.exp(lw - lw.max())','np.exp(lw)']],[['/ np.sum(w) - f_demo','/ len(w) - f_demo']],[['lw = R - logpi','lw = R + logpi']],[['lw - lw.max()','np.clip(lw, -50, 50)']],[['np.sum(w * F) / np.sum(w) - f_demo','f_demo - np.sum(w * F) / np.sum(w)']]],
 after:'Psi goes to about 2.9, close to her 3, although the policy is far behind for most of the run. Put the plain average back in: psi climbs above 8 and takes very long to come down. The last column is the price of the weights. In the first rounds only a few of the 40 paths carry the whole average.'},
 
 gail:{title:'A classifier as the reward',task:'Write `update`, the discriminator half of GAIL. $D(s)=\\sigma(\\theta_s)$ is the chance that the person was in cell $s$. Take one gradient step up on $\\mathbb E_{\\text{demo}}[\\log D]+\\mathbb E_{\\pi}[\\log(1-D)]$. Then return $\\theta$ and the reward $\\log D(s)$ for the policy.',
@@ -222,5 +222,5 @@ for _i in np.ndindex(4, 5):
     _e[_i] = 1e-5
     _n[_i] = (_o(_a + _e) - _o(_a - _e)) / 2e-5
 assert np.allclose(update(_a, _b, _c, .7)[0], _a + .7 * _n, atol=1e-6), "Your step does not match the numerical gradient of the objective."`,
-wrong:[[['demo * (1 - D) - policy * D','policy * D - demo * (1 - D)']],[['demo * (1 - D) - policy * D','demo * (1 - D)']],[['-np.logaddexp(0, -theta)','np.log(1 / (1 + np.exp(-theta)))']],[['return theta, -np.logaddexp(0, -theta)','return theta, -np.logaddexp(0, theta)']],[['demo * (1 - D) - policy * D','demo - policy']]],
+wrong:[[['demo * (1 - D) - policy * D','policy * D - demo * (1 - D)']],[['demo * (1 - D) - policy * D','demo * (1 - D)']],[['-np.logaddexp(0, -theta)','np.log(1 / (1 + np.exp(-theta)))']],[['return theta, -np.logaddexp(0, -theta)','return theta, -np.logaddexp(0, theta)']],[['return theta, -np.logaddexp(0, -theta)','return theta, np.logaddexp(0, theta)']],[['demo * (1 - D) - policy * D','demo - policy']]],
 after:'After a few rounds the policy scores like the person and stays off the laptop, without a hand-written reward. D is 0.50 for both. But look at the last line. A new policy that gets only the final reward does hardly better than a random one. The knowledge is in the policy now, not in the classifier.'}};
