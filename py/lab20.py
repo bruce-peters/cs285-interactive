@@ -14,6 +14,7 @@ MOVES = [(1, 0), (-1, 0), (0, 1), (0, -1), (0, 0)]
 
 
 def cell(x, z):
+    """The number of the cell in column x and row z."""
     return z * NX + x
 
 
@@ -56,6 +57,7 @@ def show(v, fmt="{:5.1f}"):
 
 # ---- lanes: one column per move, the cup keeps its row or changes it by one ----
 class Lanes:
+    """A table where the cup moves one column per step and keeps its row or changes it by one."""
     def __init__(self, nx, nz, laptop, start):
         x0, x1, z0, z1 = laptop
         X, Z = np.meshgrid(np.arange(nx), np.arange(nz), indexing="ij")
@@ -78,6 +80,7 @@ class Lanes:
         return P
 
     def reward(self, psi):
+        """Reward per cell [x, z]: minus psi times the closeness to the laptop, and the cost of missing the goal."""
         return -psi * self.close + self.end
 
     def mix(self, A, B, c):

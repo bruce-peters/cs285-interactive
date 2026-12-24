@@ -23,6 +23,7 @@ CM, T = 18.5, 40
 
 
 def route(x, who):
+    """The line z that the "old" or the "new" policy tries to follow at x."""
     return (0.85 if who == "old" else -0.1) * np.sin(np.pi * (x + 1.65) / 3.3)
 
 

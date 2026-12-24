@@ -1,0 +1,1142 @@
+# Plain explanations for the Docs tab of the Python editor.
+# "== signature", one short line, optional longer text, then examples in doctest form.
+# tools/build_docs.py runs every example and writes js/content/pydocs.json. "import numpy as np" is already done.
+
+== topic.axis
+Which direction to work along. axis=0 goes down the rows, axis=1 goes across the columns.
+The axis you name is the one that disappears. A table with shape (N, 2) becomes shape (2,) with axis=0, and shape (N,) with axis=1. axis=-1 means the last one. Without axis, the whole table becomes one number. Add keepdims=True to keep the axis with length 1, so that you can divide the table by the result.
+>>> A = np.array([[1., 2.], [3., 4.], [5., 6.]])   # shape (3, 2)
+>>> A.sum(axis=0)
+array([ 9., 12.])
+>>> A.sum(axis=1)
+array([ 3.,  7., 11.])
+>>> A.sum(axis=1, keepdims=True).shape
+(3, 1)
+
+== topic.broadcasting
+How NumPy combines arrays with different shapes, without a loop.
+Line the shapes up from the right. Two lengths fit if they are equal, or if one of them is 1. The 1 is stretched. Put None in an index to add an axis of length 1.
+>>> a, b = np.array([1., 2., 3.]), np.array([10., 20.])
+>>> a[:, None] - b          # (3, 1) and (2,) give (3, 2)
+array([[ -9., -19.],
+       [ -8., -18.],
+       [ -7., -17.]])
+
+== np.array(object, dtype=None)
+Makes an array from a list, or from a list of lists.
+It copies, so changing the new array does not change the old one. Write 1.0 instead of 1 if you want decimals: an integer array cuts off anything you store in it.
+>>> np.array([[1., 2.], [3., 4.]]).shape
+(2, 2)
+>>> a = np.array([1, 2]); a[0] = 1.9; a
+array([1, 2])
+
+== np.asarray(a, dtype=None)
+Like np.array, but does not copy if you already have an array.
+>>> np.asarray([1, 2], float)
+array([1., 2.])
+
+== np.zeros(shape, dtype=float)
+An array filled with 0. For more than one axis, give the shape as a tuple.
+>>> np.zeros((2, 3))
+array([[0., 0., 0.],
+       [0., 0., 0.]])
+
+== np.zeros_like(a)
+An array of 0 with the same shape and type as another one.
+If a holds integers, the result does too, and it will cut off decimals.
+>>> np.zeros_like(np.array([1.5, 2.5]))
+array([0., 0.])
+
+== np.ones(shape, dtype=float)
+An array filled with 1.
+>>> np.ones(3) / 3
+array([0.33333333, 0.33333333, 0.33333333])
+
+== np.ones_like(a)
+An array of 1 with the same shape and type as another one.
+>>> np.ones_like(np.array([4., 5.]))
+array([1., 1.])
+
+== np.full(shape, fill_value)
+An array filled with one value.
+>>> np.full(4, 0.25)
+array([0.25, 0.25, 0.25, 0.25])
+
+== np.eye(N)
+The identity matrix: 1 on the diagonal, 0 elsewhere.
+Picking rows from it with integers gives one-hot vectors.
+>>> np.eye(3)[[2, 0]]
+array([[0., 0., 1.],
+       [1., 0., 0.]])
+
+== np.diag(v)
+Puts a list of numbers on the diagonal of a matrix. Give it a matrix and it returns the diagonal.
+>>> np.diag([1., 2.])
+array([[1., 0.],
+       [0., 2.]])
+>>> np.diag(np.array([[1, 2], [3, 4]]))
+array([1, 4])
+
+== np.fill_diagonal(a, val)
+Overwrites the diagonal of a matrix. It changes the array you pass and returns nothing.
+>>> D = np.ones((2, 2)); np.fill_diagonal(D, np.inf); D
+array([[inf,  1.],
+       [ 1., inf]])
+
+== np.block(arrays)
+Builds a big matrix out of smaller ones, laid out like the nested list.
+>>> I = np.eye(2)
+>>> np.block([[I, 5 * I]])
+array([[1., 0., 5., 0.],
+       [0., 1., 0., 5.]])
+
+== np.arange(start, stop, step=1)
+Whole numbers from start up to, but not including, stop.
+With one argument it starts at 0. For decimal steps use np.linspace, because rounding can add or drop the last point here.
+>>> np.arange(4)
+array([0, 1, 2, 3])
+>>> np.arange(2, 10, 3)
+array([2, 5, 8])
+
+== np.linspace(start, stop, num=50)
+num evenly spaced numbers from start to stop, with both ends included.
+>>> np.linspace(0, 1, 5)
+array([0.  , 0.25, 0.5 , 0.75, 1.  ])
+
+== np.meshgrid(x, y)
+Turns two axes into two tables: the x and the y of every point on a grid.
+The tables have shape (len(y), len(x)). Pass indexing="ij" for (len(x), len(y)).
+>>> X, Y = np.meshgrid([0, 1, 2], [5, 6])
+>>> X
+array([[0, 1, 2],
+       [0, 1, 2]])
+>>> Y
+array([[5, 5, 5],
+       [6, 6, 6]])
+
+== np.stack(arrays, axis=0)
+Joins arrays of the same shape along a new axis.
+Use axis=1 to turn two lists of N numbers into a table with N rows and 2 columns.
+>>> np.stack([[1, 2, 3], [4, 5, 6]], axis=1)
+array([[1, 4],
+       [2, 5],
+       [3, 6]])
+
+== np.column_stack(tup)
+Puts lists side by side as the columns of a table.
+>>> np.column_stack([[1, 2], [3, 4]])
+array([[1, 3],
+       [2, 4]])
+
+== np.concatenate(arrays, axis=0)
+Joins arrays end to end along an axis they already have.
+Pass the arrays as one list. Collect the pieces first and join once, because each call copies everything.
+>>> np.concatenate([[1, 2], [3]])
+array([1, 2, 3])
+
+== np.vstack(tup)
+Puts arrays on top of each other, as new rows.
+>>> np.vstack([[1, 2], [3, 4]])
+array([[1, 2],
+       [3, 4]])
+
+== np.hstack(tup)
+Joins lists end to end, or tables side by side.
+>>> np.hstack([[1, 2], [3]])
+array([1, 2, 3])
+
+== np.c_[a, b]
+Short way to put lists side by side as columns. Uses square brackets.
+>>> np.c_[[1, 2], [3, 4]]
+array([[1, 3],
+       [2, 4]])
+
+== np.r_[a, b]
+Short way to join numbers and lists end to end. Uses square brackets.
+>>> np.r_[0, [1, 2], 9]
+array([0, 1, 2, 9])
+
+== np.append(arr, values, axis=None)
+Returns a new, longer array with the values at the end.
+It does not change arr, so you must store the result. In a loop, use a Python list and its append.
+>>> np.append([1, 2], 3)
+array([1, 2, 3])
+
+== np.delete(arr, obj, axis=None)
+Returns a copy without the entries at these positions.
+Without axis the table is flattened first. Use axis=0 to drop rows.
+>>> np.delete(np.array([5, 6, 7]), 1)
+array([5, 7])
+
+== np.tile(A, reps)
+Repeats the whole array one after the other, like tiles.
+>>> np.tile([1, 2], 3)
+array([1, 2, 1, 2, 1, 2])
+>>> np.tile([1, 2], (2, 1))
+array([[1, 2],
+       [1, 2]])
+
+== np.repeat(a, repeats, axis=None)
+Repeats every entry on its own. The second argument can be a list with one count per entry.
+>>> np.repeat([1, 2], 3)
+array([1, 1, 1, 2, 2, 2])
+>>> np.repeat([5, 6], [1, 3])
+array([5, 6, 6, 6])
+
+== np.roll(a, shift, axis=None)
+Shifts all entries. What falls off one end comes back at the other.
+>>> np.roll([1, 2, 3, 4], 1)
+array([4, 1, 2, 3])
+
+== np.atleast_2d(a)
+Makes sure there are two axes. A single state of shape (2,) becomes a table of shape (1, 2).
+>>> np.atleast_2d([1., 2.]).shape
+(1, 2)
+
+== np.sum(a, axis=None, keepdims=False)
+Adds up all numbers, or along one axis.
+>>> np.sum([[1, 2], [3, 4]], axis=0)
+array([4, 6])
+
+== np.mean(a, axis=None, keepdims=False)
+The average of all numbers, or along one axis.
+The mean of an empty array is nan, with a warning.
+>>> np.mean([[1., 2.], [3., 4.]], axis=0)
+array([2., 3.])
+
+== np.nanmean(a, axis=None)
+The average, skipping entries that are nan.
+>>> np.nanmean([1., np.nan, 3.])
+2.0
+
+== np.std(a, axis=None, ddof=0)
+Standard deviation: how far the numbers typically are from their average.
+It divides by N. Pass ddof=1 to divide by N - 1, which is the usual choice for a small sample.
+>>> np.std([1., 3.])
+1.0
+
+== np.var(a, axis=None, ddof=0)
+Variance: the average squared distance from the average. The square of np.std.
+>>> np.var([1., 5.])
+4.0
+
+== np.max(a, axis=None, keepdims=False)
+The largest number, overall or along one axis.
+For the larger of two arrays, entry by entry, use np.maximum.
+>>> np.max([[1, 9], [5, 2]], axis=1)
+array([9, 5])
+
+== np.min(a, axis=None, keepdims=False)
+The smallest number, overall or along one axis.
+For the smaller of two arrays, entry by entry, use np.minimum.
+>>> np.min([4, 2, 7])
+2
+
+== np.argmax(a, axis=None)
+The position of the largest number, not the number itself.
+A tie goes to the first one. On a table without axis you get the position in the flattened table. With Q-values of shape (states, actions), axis=1 gives the best action of each state.
+>>> Q = np.array([[0.1, 0.9], [0.8, 0.2]])
+>>> np.argmax(Q, axis=1).tolist()
+[1, 0]
+
+== np.argmin(a, axis=None)
+The position of the smallest number. A tie goes to the first one.
+>>> np.argmin([3., 1., 2.])
+1
+
+== np.maximum(x1, x2)
+The larger of two values, entry by entry.
+>>> np.maximum([1, 5, 3], 2)
+array([2, 5, 3])
+
+== np.minimum(x1, x2)
+The smaller of two values, entry by entry. Used, for example, in the PPO clip and with two critics.
+>>> np.minimum([1., 5.], [2., 4.])
+array([1., 4.])
+
+== np.clip(a, a_min, a_max)
+Cuts values that are too small or too large back to the limits.
+>>> np.clip([-2., 0.5, 9.], -1, 1)
+array([-1. ,  0.5,  1. ])
+
+== np.where(condition, x, y)
+Takes x where the condition is true and y where it is false, entry by entry.
+Both x and y are computed in full, so it does not protect you from log(0). With only a condition it returns positions. np.flatnonzero is easier for that.
+>>> x = np.array([-1., 2., -3.])
+>>> np.where(x > 0, x, 0)
+array([0., 2., 0.])
+
+== np.flatnonzero(a)
+The positions where something is true or not 0.
+>>> np.flatnonzero(np.array([3, 8, 1, 9]) > 5).tolist()
+[1, 3]
+
+== np.any(a, axis=None)
+True if at least one entry is true.
+>>> np.any(np.array([1, 2, 3]) > 2)
+True
+
+== np.unique(ar, return_counts=False)
+The different values, sorted, each once.
+>>> v, n = np.unique([3, 1, 3], return_counts=True)
+>>> v, n
+(array([1, 3]), array([1, 2]))
+
+== np.bincount(x, weights=None, minlength=0)
+Counts how often each of 0, 1, 2, ... appears in a list of whole numbers.
+Set minlength to the number of classes, or trailing zeros are missing. With weights it adds up the weights of each number instead of counting.
+>>> np.bincount([0, 2, 2], minlength=4).tolist()
+[1, 0, 2, 0]
+>>> np.bincount([0, 2, 2], weights=[1., 5., 6.])
+array([ 1.,  0., 11.])
+
+== np.histogram(a, bins=10, range=None, density=False)
+Counts how many numbers fall into each bin. Returns the counts and the edges of the bins.
+There is always one more edge than there are counts.
+>>> n, edges = np.histogram([1, 2, 2, 8], bins=2, range=(0, 10))
+>>> n.tolist(), edges.tolist()
+([3, 1], [0.0, 5.0, 10.0])
+
+== np.percentile(a, q, axis=None)
+The value that q percent of the numbers lie below. 50 is the median.
+>>> np.percentile([1., 2., 3., 4., 5.], [25, 50])
+array([2., 3.])
+
+== np.searchsorted(a, v, side='left')
+Where to insert v into a sorted list so that it stays sorted.
+On running sums of probabilities it turns a random number into a random choice.
+>>> np.searchsorted([0.2, 0.5, 1.0], 0.4)
+1
+
+== np.argsort(a, axis=-1)
+The order that would sort the array, as positions. The smallest comes first.
+Use [::-1] for the largest first and [:k] for the best k.
+>>> np.argsort([30, 10, 20]).tolist()
+[1, 2, 0]
+
+== np.cumsum(a, axis=None)
+Running total: each entry is the sum of everything up to and including it.
+Reverse, sum and reverse again to get the sum from each step to the end.
+>>> r = np.array([1, 0, 5])
+>>> np.cumsum(r)
+array([1, 1, 6])
+>>> np.cumsum(r[::-1])[::-1]
+array([6, 5, 5])
+
+== np.diff(a, n=1, axis=-1)
+The difference between neighbours. The result is one entry shorter.
+>>> np.diff([1, 4, 9])
+array([3, 5])
+
+== np.interp(x, xp, fp)
+Reads a value between known points by drawing straight lines.
+xp must be increasing. Outside the known range you get the first or last value.
+>>> np.interp(1.5, [1, 2, 3], [10, 20, 30])
+15.0
+
+== np.round(a, decimals=0)
+Rounds to a number of decimals.
+A number exactly in the middle goes to the even neighbour, so 0.5 becomes 0 and 2.5 becomes 2.
+>>> np.round([1.234, 5.678], 1)
+array([1.2, 5.7])
+
+== np.rint(x)
+Rounds to the nearest whole number. The result still has type float.
+>>> np.rint([1.2, 1.8])
+array([1., 2.])
+
+== np.exp(x)
+e to the power x, entry by entry.
+Above about 709 it overflows to inf. For a softmax, subtract the largest number first.
+>>> z = np.array([1000., 1001.])
+>>> p = np.exp(z - z.max()); p / p.sum()
+array([0.26894142, 0.73105858])
+
+== np.log(x)
+The natural logarithm, entry by entry.
+log(0) is -inf with a warning, and a negative number gives nan. People add a tiny number such as 1e-9 to be safe.
+>>> np.log([1., np.e])
+array([0., 1.])
+
+== np.log2(x)
+The logarithm to base 2. Entropy is in bits if you use it.
+>>> p = np.array([0.5, 0.25, 0.25])
+>>> -(p * np.log2(p)).sum()
+1.5
+
+== np.log1p(x)
+log(1 + x), exact even if x is tiny.
+>>> np.log1p(0.0)
+0.0
+
+== np.logaddexp(x1, x2)
+log(exp(x1) + exp(x2)) without overflow. This is the soft maximum of two numbers.
+>>> np.logaddexp(1000., 1000.)
+1000.6931471805599
+
+== np.sqrt(x)
+The square root, entry by entry. A negative number gives nan with a warning.
+>>> np.sqrt([4., 9.])
+array([2., 3.])
+
+== np.square(x)
+Each entry times itself. The same as x ** 2.
+>>> np.square([2., -3.])
+array([4., 9.])
+
+== np.abs(x)
+The size of each number without its sign.
+>>> np.abs([-2, 3])
+array([2, 3])
+
+== np.sign(x)
+-1 for negative numbers, 0 for 0 and 1 for positive ones.
+>>> np.sign([-4., 0., 2.])
+array([-1.,  0.,  1.])
+
+== np.sin(x)
+Sine. The angle is in radians.
+>>> np.round(np.sin(np.pi / 2), 3)
+1.0
+
+== np.cos(x)
+Cosine. The angle is in radians.
+>>> np.cos(0.0)
+1.0
+
+== np.tanh(x)
+Squeezes any number into the range from -1 to 1. A common last layer for actions.
+>>> np.round(np.tanh([-9., 0., 0.5]), 2)
+array([-1.  ,  0.  ,  0.46])
+
+== np.arccos(x)
+The angle, in radians, that has this cosine.
+x must lie between -1 and 1. Rounding can push it just past 1 and give nan, so clip it first.
+>>> np.degrees(np.arccos(0.0))
+90.0
+
+== np.degrees(x)
+Turns radians into degrees.
+>>> np.degrees(np.pi)
+180.0
+
+== np.real(val)
+The real part of a complex number.
+>>> np.real(3 + 4j)
+3.0
+
+== np.add(x1, x2)
+The same as x1 + x2. You will mostly meet it as np.add.at.
+>>> np.add([1, 2], 10)
+array([11, 12])
+
+== np.add.at(a, indices, b)
+Adds to a at these positions, also when a position appears more than once.
+a[i] += b counts a repeated position only once. That is a common bug when you count visits.
+>>> n = np.zeros(3); i = [0, 0, 2]
+>>> n[i] += 1; n
+array([1., 0., 1.])
+>>> n = np.zeros(3); np.add.at(n, i, 1); n
+array([2., 0., 1.])
+
+== np.dot(a, b)
+Multiplies matching entries and adds them up. The same as a @ b for lists and matrices.
+>>> np.dot([1, 2], [3, 4])
+11
+
+== np.outer(a, b)
+A table with every entry of a times every entry of b.
+>>> np.outer([1, 2], [10, 20, 30])
+array([[10, 20, 30],
+       [20, 40, 60]])
+
+== np.einsum(subscripts, *operands)
+Multiplies and sums arrays, described by letters.
+Name each axis with a letter. Letters that are missing after the arrow are summed. "ni,ni->n" is one dot product per row.
+>>> A = np.array([[1., 2.], [3., 4.]])
+>>> np.einsum("ni,ni->n", A, A)
+array([ 5., 25.])
+
+== np.pi
+3.14159...
+>>> round(np.pi, 4)
+3.1416
+
+== np.e
+2.71828..., the base of the natural logarithm.
+>>> round(np.e, 4)
+2.7183
+
+== np.inf
+Infinity. Larger than every number, so it is a good start value when you look for a minimum.
+>>> min(np.inf, 3.0)
+3.0
+
+== np.nan
+"Not a number", the result of things like 0/0.
+It is not equal to anything, not even itself. Test with np.isnan.
+>>> np.nan == np.nan, np.isnan(np.nan)
+(False, True)
+
+== np.linalg.norm(x, axis=None, keepdims=False)
+The length of a vector.
+For a table of points with shape (N, 2), axis=1 gives N lengths. Subtract first to get distances.
+>>> np.linalg.norm([3., 4.])
+5.0
+>>> np.linalg.norm(np.array([[3., 4.], [0., 2.]]), axis=1)
+array([5., 2.])
+
+== np.linalg.solve(a, b)
+Finds x with a @ x = b.
+Faster and more exact than inv(a) @ b. The matrix must be square. If it cannot be inverted you get LinAlgError: add a small number to the diagonal.
+>>> np.linalg.solve(np.array([[2., 0.], [0., 4.]]), np.array([2., 8.]))
+array([1., 2.])
+
+== np.linalg.lstsq(a, b, rcond=None)
+Least squares: the x that makes a @ x as close to b as possible. This fits a linear model.
+It returns four things, and the first is x. That is why you see [0] behind it.
+>>> A = np.array([[1., 0.], [1., 1.], [1., 2.]])    # a column of 1 for the offset
+>>> x = np.linalg.lstsq(A, np.array([1., 3., 5.]), rcond=None)[0]
+>>> np.round(x, 6)
+array([1., 2.])
+
+== np.linalg.inv(a)
+The inverse of a square matrix. If you want inv(a) @ b, use np.linalg.solve.
+>>> np.linalg.inv(np.array([[2., 0.], [0., 4.]]))
+array([[0.5 , 0.  ],
+       [0.  , 0.25]])
+
+== np.linalg.slogdet(a)
+The sign and the logarithm of the determinant. Safe where the determinant itself would be too large or too small.
+>>> sign, logdet = np.linalg.slogdet(np.eye(3) * np.e)
+>>> float(sign), round(float(logdet), 6)
+(1.0, 3.0)
+
+== np.linalg.eig(a)
+Eigenvalues and eigenvectors of a square matrix.
+The vectors are the columns of the second result. The order is not sorted, and the numbers can be complex.
+>>> w, V = np.linalg.eig(np.array([[2., 0.], [0., 3.]]))
+>>> w
+array([2., 3.])
+
+== np.linalg.eigvals(a)
+Only the eigenvalues. If they are all smaller than 1 in size, repeating x = a @ x shrinks to 0.
+>>> np.linalg.eigvals(np.array([[0.5, 0.], [0., 0.9]]))
+array([0.5, 0.9])
+
+== np.random.default_rng(seed=None)
+Makes a random number generator. Call it once and then use rng.normal(), rng.choice() and so on.
+With the same seed you get the same numbers each time, so you can repeat an experiment.
+>>> a, b = np.random.default_rng(0), np.random.default_rng(0)
+>>> a.random() == b.random()
+True
+
+== Generator.random(size=None)
+Random numbers from 0 up to 1. rng.random() < 0.3 is true 30% of the time.
+>>> rng = np.random.default_rng(0)
+>>> rng.random(1000).mean().round(1)
+0.5
+>>> rng.random((2, 3)).shape
+(2, 3)
+
+== Generator.normal(loc=0.0, scale=1.0, size=None)
+Random numbers from a bell curve. loc is the middle and scale is the standard deviation.
+Without size it gives one number, or one for each entry of loc.
+>>> rng = np.random.default_rng(0)
+>>> rng.normal(5, 0.1, size=1000).mean().round(1)
+5.0
+>>> rng.normal(np.zeros(3), 0.1).shape
+(3,)
+
+== Generator.uniform(low=0.0, high=1.0, size=None)
+Random numbers between low and high, all equally likely.
+>>> rng = np.random.default_rng(0)
+>>> x = rng.uniform(-1, 1, size=100)
+>>> x.min() >= -1 and x.max() < 1
+True
+
+== Generator.integers(low, high=None, size=None)
+Random whole numbers from low up to, but not including, high.
+With one argument it starts at 0, so rng.integers(len(D)) picks a position in D.
+>>> rng = np.random.default_rng(0)
+>>> set(rng.integers(3, size=100).tolist())
+{0, 1, 2}
+
+== Generator.choice(a, size=None, replace=True, p=None)
+Picks at random from a list, or from 0 to a - 1 if a is a number.
+p gives the chance of each one and must add up to 1. Set replace=False if nothing may be picked twice.
+>>> rng = np.random.default_rng(0)
+>>> rng.choice(3, size=5, p=[0., 1., 0.]).tolist()
+[1, 1, 1, 1, 1]
+>>> sorted(rng.choice(4, size=4, replace=False).tolist())
+[0, 1, 2, 3]
+
+== Generator.beta(a, b, size=None)
+Random numbers between 0 and 1 from a Beta distribution. After s successes and f failures, beta(s + 1, f + 1) is a guess for the success rate.
+>>> rng = np.random.default_rng(0)
+>>> rng.beta(81, 21, size=1000).mean().round(1)
+0.8
+
+== Generator.dirichlet(alpha, size=None)
+Random lists of probabilities. Each list adds up to 1.
+>>> rng = np.random.default_rng(0)
+>>> p = rng.dirichlet([1., 1., 1.])
+>>> p.shape, round(p.sum(), 6)
+((3,), 1.0)
+
+== Generator.multinomial(n, pvals, size=None)
+Draws n times with these chances and returns how often each outcome came up.
+>>> rng = np.random.default_rng(0)
+>>> rng.multinomial(10, [0.5, 0.5]).sum()
+10
+
+== Generator.permutation(x)
+The entries in random order, as a new array. A number n gives 0 to n - 1 in random order.
+>>> rng = np.random.default_rng(0)
+>>> sorted(rng.permutation(4).tolist())
+[0, 1, 2, 3]
+
+== ndarray.sum(axis=None, keepdims=False)
+Adds up all entries, or along one axis.
+Works on true and false too, where it counts how many are true.
+>>> A = np.array([[1, 2], [3, 4]])
+>>> A.sum(), A.sum(axis=1)
+(10, array([3, 7]))
+>>> (A > 1).sum()
+3
+
+== ndarray.mean(axis=None, keepdims=False)
+The average of all entries, or along one axis.
+On a comparison it gives the share that is true.
+>>> x = np.array([1., 2., 6.])
+>>> x.mean(), (x < 5).mean()
+(3.0, 0.6666666666666666)
+
+== ndarray.std(axis=None, ddof=0, keepdims=False)
+Standard deviation: how far entries typically are from their average.
+>>> np.array([1., 3.]).std()
+1.0
+
+== ndarray.var(axis=None, ddof=0, keepdims=False)
+Variance, the square of the standard deviation.
+>>> np.array([1., 5.]).var()
+4.0
+
+== ndarray.max(axis=None, keepdims=False)
+The largest entry, overall or along one axis.
+Q.max(axis=1) is the value of the best action in every state.
+>>> np.array([[1., 9.], [5., 2.]]).max(axis=1)
+array([9., 5.])
+
+== ndarray.min(axis=None, keepdims=False)
+The smallest entry, overall or along one axis.
+>>> np.array([4, 2, 7]).min()
+2
+
+== ndarray.argmax(axis=None)
+The position of the largest entry. A tie goes to the first one.
+>>> np.array([1., 9., 9.]).argmax()
+1
+
+== ndarray.argmin(axis=None)
+The position of the smallest entry. A tie goes to the first one.
+>>> np.array([3., 1., 2.]).argmin()
+1
+
+== ndarray.any(axis=None)
+True if at least one entry is true.
+>>> (np.array([1, 5]) > 4).any()
+True
+
+== ndarray.all(axis=None)
+True if every entry is true.
+>>> (np.array([1, 5]) > 4).all()
+False
+
+== ndarray.cumsum(axis=None)
+Running total of the entries.
+>>> np.array([1, 2, 3]).cumsum()
+array([1, 3, 6])
+
+== ndarray.clip(min=None, max=None)
+Cuts entries back to the limits.
+>>> np.array([-2., 0.5, 9.]).clip(-1, 1)
+array([-1. ,  0.5,  1. ])
+
+== ndarray.round(decimals=0)
+Rounds every entry to a number of decimals.
+>>> np.array([1.234, 5.678]).round(1)
+array([1.2, 5.7])
+
+== ndarray.copy()
+An independent copy.
+b = a does not copy: both names mean the same array, so a change in one shows in the other. A slice such as a[2:5] is also not a copy.
+>>> a = np.zeros(2); b = a; c = a.copy()
+>>> a[0] = 7; b[0], c[0]
+(7.0, 0.0)
+
+== ndarray.shape
+The length along each axis, as a tuple.
+Print it first when something does not fit.
+>>> S = np.zeros((5, 2))
+>>> S.shape, S.shape[0]
+((5, 2), 5)
+
+== ndarray.size
+How many entries there are in total.
+>>> np.zeros((5, 2)).size
+10
+
+== ndarray.ndim
+How many axes there are: 1 for a list, 2 for a table.
+>>> np.zeros((5, 2)).ndim
+2
+
+== ndarray.T
+The transpose: rows become columns.
+It does nothing to an array with one axis.
+>>> np.array([[1, 2], [3, 4]]).T
+array([[1, 3],
+       [2, 4]])
+
+== ndarray.reshape(shape)
+The same entries in a new shape. Use -1 for one length that NumPy should work out.
+>>> np.arange(6).reshape(2, -1)
+array([[0, 1, 2],
+       [3, 4, 5]])
+
+== ndarray.ravel()
+Flattens a table into one long list, row by row.
+>>> np.array([[1, 2], [3, 4]]).ravel()
+array([1, 2, 3, 4])
+
+== ndarray.swapaxes(axis1, axis2)
+Swaps two axes. Handy for a stack of matrices, where .T would turn everything around.
+>>> np.zeros((10, 2, 3)).swapaxes(1, 2).shape
+(10, 3, 2)
+
+== ndarray.astype(dtype)
+A copy with another type.
+To int it cuts off the decimals and does not round.
+>>> np.array([1.9, -1.9]).astype(int)
+array([ 1, -1])
+>>> (np.array([1, 5]) > 4).astype(float)
+array([0., 1.])
+
+== ndarray.tolist()
+Turns the array into a plain Python list.
+>>> np.array([1, 2]).tolist()
+[1, 2]
+
+== list.append(x)
+Adds one thing to the end of the list. It changes the list and returns nothing.
+The list keeps the thing itself, not a copy. Write out.append(s.copy()) if you go on changing s.
+>>> out = []; out.append(3); out
+[3]
+
+== list.extend(xs)
+Adds every item of another list to the end.
+>>> a = [1]; a.extend([2, 3]); a
+[1, 2, 3]
+
+== list.pop(i=-1)
+Takes an item out of the list and returns it. Without a number it takes the last one.
+>>> a = [5, 6, 7]; a.pop(), a
+(7, [5, 6])
+
+== list.index(x)
+The position of the first item that equals x. Error if there is none.
+>>> ["left", "right"].index("right")
+1
+
+== list.count(x)
+How many items equal x.
+>>> [1, 2, 1].count(1)
+2
+
+== list.copy()
+A new list with the same items.
+>>> a = [1, 2]; b = a.copy(); b[0] = 9; a
+[1, 2]
+
+== dict.items()
+Every key with its value, for use in a loop.
+>>> [k + str(v) for k, v in {"a": 1, "b": 2}.items()]
+['a1', 'b2']
+
+== dict.get(key, default=None)
+The value of a key, or the default if the key is missing.
+>>> {"a": 1}.get("b", 0)
+0
+
+== dict.setdefault(key, default=None)
+The value of a key. If it is missing, stores the default first.
+>>> d = {}; d.setdefault("log", []).append(4); d
+{'log': [4]}
+
+== dict.values()
+All values, without the keys.
+>>> sum({"a": 1, "b": 2}.values())
+3
+
+== dict.keys()
+All keys.
+>>> list({"a": 1, "b": 2}.keys())
+['a', 'b']
+
+== dict.pop(key)
+Takes a key out and returns its value.
+>>> d = {"a": 1}; d.pop("a"), d
+(1, {})
+
+== str.join(items)
+Glues strings together, with this string in between.
+All items must be strings, so use str(x) or an f-string for numbers.
+>>> "  ".join(f"{v:.1f}" for v in [1, 2.25])
+'1.0  2.2'
+
+== str.format(*args)
+Fills the {} places in a text. An f-string is shorter: f"{x:.2f}" shows x with two decimals.
+>>> "{:.2f}".format(3.14159), f"{3.14159:.2f}"
+('3.14', '3.14')
+
+== str.split(sep=None)
+Cuts a text into a list, at spaces or at sep.
+>>> "3F 9F 2S".split()
+['3F', '9F', '2S']
+
+== py.print(*values, sep=' ', end='\n')
+Shows values in the output.
+>>> print("reward", 3, f"{0.5:.0%}")
+reward 3 50%
+
+== py.range(start, stop, step=1)
+Counts from start up to, but not including, stop. With one argument it starts at 0.
+>>> list(range(3)), list(range(3, 0, -1))
+([0, 1, 2], [3, 2, 1])
+
+== py.len(x)
+How many items there are. For a table, the number of rows.
+>>> len([5, 6]), len(np.zeros((5, 2)))
+(2, 5)
+
+== py.zip(a, b)
+Goes through several lists together. Stops at the end of the shortest.
+>>> [r + g for r, g in zip([1, 2], [10, 20])]
+[11, 22]
+
+== py.enumerate(xs, start=0)
+Goes through a list and counts along.
+>>> [(i, x) for i, x in enumerate("ab")]
+[(0, 'a'), (1, 'b')]
+
+== py.reversed(xs)
+Goes through a list from the end to the start. Used for returns, where each step needs the next one first.
+>>> G = 0
+>>> for r in reversed([1., 0., 2.]):
+...     G = r + 0.5 * G
+>>> G
+1.5
+
+== py.max(a, b, key=None)
+The largest of several values, or of one list. key says what to compare by.
+For arrays with more than one axis use np.max or np.maximum.
+>>> max(3, 7), max([1, -9], key=abs)
+(7, -9)
+
+== py.min(a, b, key=None)
+The smallest of several values, or of one list.
+>>> min(3, 7)
+3
+
+== py.sum(xs, start=0)
+Adds up the items of a list.
+Python's own sum on a table adds the rows. Use A.sum() for the total.
+>>> sum([1, 2, 3])
+6
+
+== py.abs(x)
+A number without its sign.
+>>> abs(-2.5)
+2.5
+
+== py.round(x, ndigits=None)
+Rounds a number to some decimals.
+>>> round(2.6), round(3.14159, 2)
+(3, 3.14)
+
+== py.int(x)
+Turns a value into a whole number. Cuts off decimals and does not round.
+>>> int(2.9), int(-2.9)
+(2, -2)
+
+== py.float(x)
+Turns a value into a decimal number.
+>>> float(3)
+3.0
+
+== py.str(x)
+Turns a value into text.
+>>> str(3) + "kg"
+'3kg'
+
+== py.list(xs)
+Makes a list out of anything you can loop over.
+>>> list("ab")
+['a', 'b']
+
+== py.tuple(xs)
+Like a list that cannot change. It can be a key in a dictionary, which a list or an array cannot.
+>>> visits = {tuple([1, 2]): 5}; visits[(1, 2)]
+5
+
+== py.set(xs)
+A collection without doubles. Fast to ask whether something is in it.
+>>> set([1, 1, 2]), 2 in {1, 2}
+({1, 2}, True)
+
+== py.dict(pairs)
+A table that finds a value by its key.
+>>> dict(a=1, b=2)["b"]
+2
+
+== py.next(it)
+The next item of a generator. next(x for x in xs if test) finds the first match.
+>>> next(x for x in [1, 8, 9] if x > 5)
+8
+
+== py.sorted(xs, key=None, reverse=False)
+A new list in order.
+>>> sorted([3, 1, 2], reverse=True)
+[3, 2, 1]
+
+== py.any(xs)
+True if at least one item is true.
+>>> any(x > 2 for x in [1, 3])
+True
+
+== py.all(xs)
+True if every item is true.
+>>> all(x > 2 for x in [1, 3])
+False
+
+== collections.defaultdict(default_factory)
+A dictionary that makes a start value for each new key.
+>>> from collections import defaultdict
+>>> n = defaultdict(int); n["a"] += 1; n["a"], n["new"]
+(1, 0)
+
+== itertools.product(*iterables, repeat=1)
+Every combination, like nested loops.
+>>> from itertools import product
+>>> list(product([0, 1], "ab"))
+[(0, 'a'), (0, 'b'), (1, 'a'), (1, 'b')]
+
+# ---- constants and attributes of the course helpers. The value or shape is added automatically. ----
+
+== lab.SPEED
+How far the expert moves in one step.
+== lab.X0
+Where the glue path starts, on the left.
+== lab.X1
+Where the glue path ends, on the right.
+
+== lab4.MAP
+The grid as text, row by row. G is the goal, P a pit, # a wall.
+== lab4.START
+The cell where the robot starts.
+== lab4.GOAL
+The cell that pays +1.
+== lab4.NEW_GOAL
+Another goal cell, for testing what happens when the goal moves.
+== lab4.NAMES
+The names of moves 0 to 3.
+
+== lab8.GAMMA
+The discount factor of the rail.
+== lab8.Shelf.q
+The Q-table, shape (28, 4): 28 cells and 4 moves.
+== lab8.Shelf.q_target
+The saved copy of the Q-table that the targets use.
+== lab8.Shelf.buffer
+The stored steps, each as (s, a, r, s2).
+== lab8.Shelf.log
+What happened so far, one letter each: C for collect, G for gradient step, T for target copy.
+== lab8.Shelf.solved
+Robot steps needed until all four starts worked, or None.
+
+== lab10.DEPTH
+How many parts are picked in one game.
+== lab10.LEFT
+The parts in the left feeder, in order. "6S" means 6 points and needs the suction cup.
+== lab10.RIGHT
+The parts in the right feeder, in order. "3F" means 3 points and needs the fingers.
+== lab10.T
+Time steps in one run of the pole.
+== lab10.START
+Start state of the pole: position, speed, angle from upright and turning speed. The pole hangs down.
+== lab10.DT
+Seconds per time step of the pole.
+== lab10.LENGTH
+Length of the pole in metres.
+== lab10.G
+Gravity in m/s².
+== lab10.R
+Weight of the squared acceleration in the cost.
+== lab10.MUGS
+The positions of the two mugs.
+== lab10.HIT
+How close the hand may come to the centre of a mug before it touches.
+== lab10.H
+Seconds per time step on the table with the mugs.
+
+== lab11.CM
+Centimetres per scene unit.
+== lab11.START
+Where the block starts, [x, z].
+== lab11.GOAL
+Where the block should end, [x, z].
+== lab11.T
+Number of moves in one run.
+== lab11.MAX
+The longest allowed move.
+== lab11.DRAG
+How far the belt drags the block in one step, at its strongest.
+== lab11.SEEN
+Standard deviation of the measurement noise.
+== lab11.REG
+The ridge matrix for features(): add it to X.T @ X before you solve.
+== lab11.MUGS
+The positions of the two mugs.
+== lab11.HIT
+How close a path may come to the centre of a mug before it touches.
+== lab11.GO
+Start point of the paths past the mugs.
+== lab11.END
+End point of the paths past the mugs.
+== lab11.STEPS
+Moves in one path past the mugs.
+== lab11.SPEEDS
+The 101 speeds you can choose from.
+
+== lab12.CM
+Centimetres per scene unit.
+== lab12.T
+Moves in one run of the carrying task.
+== lab12.NX
+Tiles from left to right.
+== lab12.NZ
+Tiles from back to front.
+== lab12.START
+The tile where a run on the grid starts.
+== lab12.GOAL
+The goal tile of the grid with the wall.
+== lab12.MOVES
+The step (dx, dz) of each of the four moves.
+== lab12.TRAY_A
+The tile of tray A.
+== lab12.TRAY_B
+The tile of tray B.
+== lab12.SPILL
+The tiles covered by the spill.
+== lab12.PLACES
+Number of places along the slide.
+== lab12.HIDE
+The places inside the tunnel, where the camera sees nothing.
+
+== lab14.MOVES
+The step (dx, dz) of each move: right, left, front, back, stay.
+== lab14.ROOMS
+The table with three rooms, connected through the middle row.
+== lab14.T
+Moves per run in ROOMS.
+== lab14.OPEN
+The empty table for learning skills.
+== lab14.RUN
+Moves per run in OPEN.
+== lab14.MAZE
+The maze for Go-Explore.
+== lab14.Table.n
+Number of free cells.
+== lab14.Table.start
+The start cell.
+== lab14.Table.next
+next[i, a] is the cell you reach from cell i with move a. Shape (n, 5).
+== lab14.Table.cells
+The (x, z) place of every free cell.
+== lab14.Table.index
+A dictionary from (x, z) to the cell number.
+== lab14.Table.rows
+The map as text, one string per row.
+
+== lab15.PAY
+PAY[s, a] is the pay for action a in state s. State 1 is a jammed bin.
+== lab15.JAM
+JAM[s, a] is the chance that the bin is jammed next.
+== lab15.STOPS
+Number of stops on the rail.
+== lab15.TRAY
+The last stop, where the tray is.
+
+== lab16.CELLS
+The (i, j) place of all 345 cells.
+== lab16.NX
+Cells from left to right.
+== lab16.NZ
+Cells from back to front.
+== lab16.START
+The start cell (i, j).
+== lab16.TRAY
+The cell (i, j) of the tray.
+
+== lab20.NX
+Cells from left to right.
+== lab20.NZ
+Cells from back to front.
+== lab20.T
+Cells in one run.
+== lab20.N
+Number of cells.
+== lab20.MOVES
+The step (dx, dz) of each move: right, left, front, back, stay.
+== lab20.START
+The start cell.
+== lab20.GOAL
+The goal cell.
+== lab20.NEXT
+NEXT[s, a] is the cell you reach from cell s with move a.
+== lab20.DEMOS
+Three demonstrations, each a list of T cells that goes behind the laptop.
+== lab20.TABLE
+A Lanes table with 21 columns and 13 rows, for guided cost learning.
+== lab20.SMALL
+A Lanes table with 11 columns and 7 rows, for the discriminator.
+== lab20.Lanes.nx
+Number of columns.
+== lab20.Lanes.nz
+Number of rows.
+== lab20.Lanes.start
+The row where the cup starts.
+== lab20.Lanes.close
+Closeness to the laptop per cell [x, z]. 1 on top of it.
+== lab20.Lanes.end
+The cost of missing the goal, in the last column.
+== lab20.Lanes.side
+The cost of moving sideways, staying in the row, and moving to the other side.
+
+== lab22.NX
+Tiles from left to right.
+== lab22.NZ
+Tiles from back to front.
+== lab22.SIZE
+Size of one tile in scene units.
+== lab22.START
+The start tile.
+== lab22.GOAL
+The goal tile.
+== lab22.CLAMP
+The tiles blocked by the clamp. The simulator does not know about it.
+== lab22.MOVES
+The step (dx, dz) of each move: right, left, front, back.
+== lab22.Net.size
+Number of hidden numbers.

@@ -12,6 +12,7 @@ DRAG, SEEN = 0.12, 0.004
 
 # ---- the table with a belt: s = [x, z], a = commanded move ----
 def belt(x):
+    """How strongly the belt drags at x: 1 in the middle of the belt (x = 0.4), 0 far away from it."""
     return 1 / (1 + ((np.asarray(x) - 0.4) / 0.5) ** 8)
 
 
@@ -78,6 +79,7 @@ GO, END, STEPS = np.array([-1.55, 0.1]), np.array([1.55, 0.0]), 12
 
 
 def true_drag(x):
+    """The real sideways drag at x. The models have to learn it."""
     return 0.04 / (1 + ((np.asarray(x) + 0.3) / 0.45) ** 8)
 
 
@@ -153,10 +155,12 @@ class Net:
         return np.tanh(np.atleast_2d(x) @ self.w[0] + self.w[1]) @ self.w[2] + self.w[3]
 
     def forward(self, x):
+        """Output of the network, and the tape that backward needs."""
         h = np.tanh(x @ self.w[0] + self.w[1])
         return h @ self.w[2] + self.w[3], (x, h)
 
     def backward(self, tape, d):
+        """Adds up gradients. d is the slope of the loss at the output. Returns the slope at the input."""
         x, h = tape
         e = (d @ self.w[2].T) * (1 - h ** 2)
         for q, n in zip(self.g, [x.T @ e, e.sum(0), h.T @ d, d.sum(0)]):
@@ -164,6 +168,7 @@ class Net:
         return e @ self.w[0].T
 
     def adam(self, lr):
+        """One Adam step with the gradients so far, then sets them to 0."""
         self.t += 1
         for w, g, m, v in zip(self.w, self.g, self.m, self.v):
             m += 0.1 * (g - m)
@@ -205,6 +210,7 @@ SPEEDS = np.linspace(-1, 1, 101)
 
 
 def score(x):
+    """Real score of a slide at speed x. It rises until x = 0.55, then the part tips over."""
     x = np.asarray(x, float)
     up = 0.2 + 0.6 * (x + 1) / 1.55
     return np.where(x < 0.55, up, np.maximum(0.02, up - 6 * (x - 0.55)))

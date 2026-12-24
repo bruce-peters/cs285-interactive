@@ -57,6 +57,7 @@ def shortest(cost):
 
 
 def hits_box(path):
+    """True if a path goes through the box in the middle of the table."""
     return any(9 <= i <= 13 and 5 <= j <= 9 for i, j in path)
 
 

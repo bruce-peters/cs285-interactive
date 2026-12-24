@@ -103,6 +103,7 @@ class Net:
     size = 20
 
     def step(self, x, h):
+        """Input x and hidden state h in. Chance of each tray and the new hidden state out."""
         h = np.tanh(_W @ x + _U @ h + _b)
         z = _P @ h + _c
         p = np.exp(z - z.max())

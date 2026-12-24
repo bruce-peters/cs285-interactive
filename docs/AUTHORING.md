@@ -13,7 +13,7 @@ The reader knows basic ML, writes Python, and works with robot arms. They watch 
 | `py/labN.py` | optional helpers for exercises, used with `import labN` |
 | `tests/claims/lN.mjs` | checks that every number or claim in the demo text is what the simulation gives |
 
-Guest talks: `guestN.js`, `labsgN.js`, `gN-<name>.js`, `labgN.py`, `tests/claims/gN.mjs`. Do not edit shared files (`app.js`, `stage.js`, `kit.js`, `demo.js`, `glossary.js`, `style.css`, `lecture2.js`, the tests).
+Guest talks: `guestN.js`, `labsgN.js`, `gN-<name>.js`, `labgN.py`, `tests/claims/gN.mjs`. Do not edit shared files (`app.js`, `lab.js`, `assist.js`, `docs.js`, `pyhelp.js`, `stage.js`, `kit.js`, `demo.js`, `glossary.js`, `style.css`, `lecture2.js`, the tests).
 
 ## The page object
 
@@ -67,6 +67,7 @@ x.view={eye:[2.4,5.8,6.4], look:[0,.8,-.6]};
 - `check` is Python with `assert cond, "helpful message"`. It runs after the reader's code. Test the function on fresh inputs with a reference answer, not on the printed output.
 - `wrong`: 2 or 3 common mistakes as edits on top of the solution. The check must catch each with a message that says what is off.
 - Under 2 seconds in plain Python, because the browser is 3 to 5 times slower.
+- Every method in an exercise needs an entry in `docs/python-methods.txt`, and every function in `py/labN.py` a docstring with a short first sentence. Constants of a helper module get an entry too. Then run `python3 tools/build_docs.py` with NumPy 1.26.4 installed. It feeds the suggestions and the Docs tab, and `node tests/pyhelp.mjs` tells you what is missing. In examples, turn positions and counts into lists with `.tolist()`: the browser prints `dtype=int32` behind such arrays.
 - These are our own small exercises. Do not copy homework code or give away homework solutions.
 
 ## Writing
@@ -98,6 +99,7 @@ x.view={eye:[2.4,5.8,6.4], look:[0,.8,-.6]};
 ```
 node tests/lecture.mjs N                 # structure, equations, quizzes, Python, claims
 node tests/browser.mjs N 3,4 /some/dir   # opens the page, runs every step, writes contact sheets
+node tests/editor.mjs /some/dir          # after a change to the editor: types into it, with and without Vim keys
 ```
 
 Look at every contact sheet, the Python screenshots and one phone screenshot yourself. Then read the page once as a student: could you answer the practice questions from it? Would each demo step make sense without the video?

@@ -17,10 +17,12 @@ def feats(s):
 
 
 def reward(s):
+    """Reward at position s: 1 at the right bin (0.6) and 0.7 at the left bin (-0.6), falling off smoothly."""
     return np.exp(-((s - 0.6) / 0.25) ** 2) + 0.7 * np.exp(-((s + 0.6) / 0.25) ** 2)
 
 
 def move(s, a):
+    """The position after action a. The rail ends at -1 and 1."""
     return np.clip(s + np.where(a == 1, 0.1, -0.1), -1, 1)
 
 
@@ -88,6 +90,7 @@ class Shelf:
             self.solved = self.log.count("C")
 
     def copy_target(self):
+        """Copy the Q-table into the target table."""
         self.q_target = self.q.copy()
         self.log += "T"
 

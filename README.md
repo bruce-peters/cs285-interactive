@@ -23,4 +23,6 @@ Spring 2026 recordings have embedding turned off by the owner, so they open on Y
 
 The arm is a Franka Emika Panda with its real shape, joint positions and joint limits, from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) (Apache 2.0, see `models/PANDA-LICENSE.txt`). `tools/build_panda.py` made `models/panda.glb` from it. `js/panda-math.js` solves the joint angles; `js/robot.js` moves the arm at 0.3 m/s along a path.
 
-`vendor/` holds three.js, KaTeX, CodeMirror and the Hanken Grotesk font, each with its license. Only Python (Pyodide) and the videos load from other sites.
+`vendor/` holds three.js, KaTeX, CodeMirror (with its Vim keys and suggestion list) and the Hanken Grotesk font, each with its license. Only Python (Pyodide) and the videos load from other sites.
+
+The editor's suggestions and Docs tab read `js/content/pydocs.json`. `tools/build_docs.py` makes it from `docs/python-methods.txt` (plain explanations, every example is run), the course helpers in `py/`, and the one-line summaries of NumPy 1.26 (BSD license, `vendor/LICENSE-numpy.txt`) and Python 3.12.
