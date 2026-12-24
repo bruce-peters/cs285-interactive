@@ -17,7 +17,7 @@ export const add=(p,g,a)=>Float64Array.from(p,(v,i)=>v+a*g[i]);
 export function adapt(p,g,al,n){for(let k=0;k<n;k++)p=add(p,reach(p,g).G,al);return p}
 // grad_theta of J(theta + alpha grad J(theta)) = (I + alpha H) grad J(theta'). The Hessian product comes from two gradient calls.
 export function metaGrad(p,g,al,second=true){const q=add(p,reach(p,g).G,al),o=reach(q,g),v=o.G;if(!second)return{J:o.J,G:v};let n=0;for(const a of v)n+=a*a;n=Math.sqrt(n)||1;const e=1e-3/n,a=reach(add(p,v,e),g).G,b=reach(add(p,v,-e),g).G;return{J:o.J,G:Float64Array.from(v,(w,i)=>w+al*(a[i]-b[i])/(2*e))}}
-// kind 'maml' or 'pre' (gradient ascent on the average reward, no adaptation). Same goals in the same order, same number of updates, Adam.
+// kind 'maml', 'fo' (first-order MAML) or 'pre' (gradient ascent on the average reward, no adaptation). Same goals in the same order, same number of updates, Adam.
 export function trainer(kind,u,al=.1){let p=init(u);const m=new Float64Array(P),v=new Float64Array(P);let t=0;return{get p(){return p},step(){const G=new Float64Array(P);for(let k=0;k<8;k++){const g=goal(Math.PI*((k+u())/8)),r=kind==='pre'?reach(p,g):metaGrad(p,g,al,kind==='maml');for(let i=0;i<P;i++)G[i]+=r.G[i]/8}
     t++;const lr=.01*(t<600?1:.3);p=p.map((w,i)=>{m[i]=.9*m[i]+.1*G[i];v[i]=.999*v[i]+.001*G[i]*G[i];return w+lr*m[i]/(1-.9**t)/(Math.sqrt(v[i]/(1-.999**t))+1e-8)});return this}}}
 export const miss=(p,g)=>{const e=reach(p,g,false).pts.at(-1);return Math.hypot(e[0]-g[0],e[1]-g[1])};

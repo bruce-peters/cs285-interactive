@@ -34,7 +34,7 @@ export default function random(st,ui){
     live(q){const lo=Math.min(q.lo,q.hi),hi=Math.max(q.lo,q.hi),sim=mean(k,masses(lo,hi));
       return{big:[[Math.round(100*run.R),run.hit>=0?'reward on the real part: hit the wall':'reward on the real part, of 100',run.hit>=0],[Math.round(100*sim),'average reward in the simulator'],[span()+' kg','real parts this policy can stop']],
       tex:String.raw`\begin{aligned}&\max_{k_p,k_d}\ \mathbb E_{m\sim[${lo.toFixed(1)},\,${hi.toFixed(1)}]}\big[J(k_p,k_d;m)\big]\ \Rightarrow\ k_p=${k[0].toFixed(0)},\ k_d=${k[1].toFixed(0)}\\&\text{policy: force}=${k[0].toFixed(0)}\,(x_{goal}-x)-${k[1].toFixed(0)}\,\dot x\end{aligned}`,
-      note:'The slide is shown at half speed.'+(lo===hi&&run.R>.88?' About 93 is the most any policy gets, because the move itself takes time.':'')}},
+      note:'Shown at half speed. A simple model: only the part has mass, and a light one peaks near 3 m/s, faster than a real arm like this may move.'+(lo===hi&&run.R>.88?' About 93 is the most any policy gets, because the move itself takes time.':'')}},
     plotLabel:'Reward of this policy against the mass of the real part',
     plot(svg,q){const lo=Math.min(q.lo,q.hi),hi=Math.max(q.lo,q.hi);chart(svg,{x:[.2,3.5],y:[0,100],xl:'mass of the real part, kg',yl:'reward',mark:+q.m,series:[{pts:curve(k,MS).map(([m,r])=>[m,100*r]),color:'var(--red)',label:'this policy'},{pts:[[lo-.03,3],[hi+.03,3]],color:'currentColor',label:'trained here'}]})}}}
 random.view={eye:[.5,4.7,4.9],look:[0,.5,-.2]};

@@ -22,7 +22,7 @@ export default function bossDemo(st,ui){
       fly(arm,keep.slice(0,60).map(c=>[c[0],.22,c[1]]),{pause:1.4})},
     frame(dt){arm.drive(dt);puck.position.set(arm.pos.x,arm.pos.y-.09,arm.pos.z)},
     live(q){const k=q.flat==='flat'?0:KS[q.k],n=bossAt[q.n],r=rate(k,n);return{big:[[R.ok?R.t+' steps':'never','this learner reaches the goal',!R.ok],[Math.round(100*r)+'%','of runs succeed by then, average of 40 learners',r<.5],[k?Math.ceil(120/k):120,'decisions per run']],
-      tex:k?String.raw`Q(s_t,z_t)\leftarrow\sum_{t'=t}^{t+${k-1}}\gamma^{t'-t}\,r(s_{t'})+\gamma^{${k}}\max_{z}Q(s_{t+${k}},z),\qquad \pi_{lo}(a\mid s,z)\text{ walks towards }z`:String.raw`Q(s_t,a_t)\leftarrow r(s_t)+\gamma\max_{a}Q(s_{t+1},a)`,note:''}},
+      tex:k?String.raw`Q(s_t,z_t)\leftarrow\sum_{t'=t}^{t+${k-1}}\gamma^{t'-t}\,r(s_{t'})+\gamma^{${k}}\max_{z}Q(s_{t+${k}},z),\qquad \pi_{lo}(a\mid s,z)\text{ walks towards }z`:String.raw`Q(s_t,a_t)\leftarrow r(s_t)+\gamma\max_{a}Q(s_{t+1},a)`,note:'The learner on the table practises live in your browser. The average over 40 learners and the chart were computed beforehand with the same code.'}},
     plotLabel:'Share of successful runs against how long each subgoal lasts',
     plot(svg,q){const n=bossAt[q.n];chart(svg,{x:[0,40],y:[0,100],xl:'steps before a new subgoal, k',yl:`runs that succeed after ${n} practice runs, %`,...(q.flat==='two'?{mark:KS[q.k]}:{}),series:[{pts:KS.map(k=>[k,100*rate(k,n)]),color:'var(--red)',label:'two levels',dots:1},{pts:[[0,100*rate(0,n)],[40,100*rate(0,n)]],color:'currentColor',label:'one level',dash:1}]})}}}
 bossDemo.view={eye:[0,5.1,4.2],look:[0,.32,-.2]};

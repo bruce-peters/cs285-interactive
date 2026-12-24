@@ -37,6 +37,7 @@ g = np.random.default_rng(3); A_, B_ = g.integers(0, 40, (6, 4, 6)).astype(float
 got = np.asarray(correction(A_, B_), float)
 assert got.shape == A_.shape, f"Return one number per (tile, move, next tile), shape {A_.shape}. Yours has shape {got.shape}."
 a_, b_ = A_ + 0.1, B_ + 0.1
+assert np.isfinite(got).all(), "Some corrections are nan or infinite. p1 and p2 are chances between 0 and 1: real / (real + sim), not real / sim."
 one = np.log(a_ / b_); want = one - np.log(a_.sum(2, keepdims=True) / b_.sum(2, keepdims=True))
 assert np.abs(got).max() > 1e-6, "All corrections are 0. Fill in the TODO."
 assert not np.allclose(got, one, atol=1e-6), "This uses only the first classifier. Moves with few real tries look fake even where the dynamics are the same. Subtract the second classifier."
@@ -50,7 +51,7 @@ wrong:[[['return np.log(p1) - np.log(p2) - np.log(1 - p1) + np.log(1 - p2)','ret
 after:'The correction for the free move is close to 0, although there are 33 times more simulated tries. That is the work of the second classifier. The move into the clamp gets a large minus, so going around is now the best plan in the simulator too, and it works on the real arm. Change the 30 real tries to 1 and run it again. With so little data the correction is mostly noise.'},
 
 metatrain:{title:'Learn how much to trust three tries',
-task:'Each new part needs its own grip force. A learner sees three noisy tries $\\mathcal D^{tr}$ and guesses the force $\\phi=f_\\theta(\\mathcal D^{tr})$. It has two settings $\\theta=(m,k)$: a usual force $m$, and how many tries that prior knowledge is worth, $k$. Write `meta_train`: find the $\\theta$ with the lowest total test loss over all earlier parts.',
+task:'Each new part needs its own grip force. A learner sees three noisy tries $\\mathcal D^{tr}$ and guesses the force $\\phi=f_\\theta(\\mathcal D^{tr})$. It has two settings $\\theta=(m,k)$: a usual force $m$, and how many tries that prior knowledge is worth, $k$. Write `meta_train`: find the $\\theta$ with the lowest total test loss over all earlier parts. The loss of a part is the mean squared error of the guess on $\\mathcal D^{ts}$.',
 hint:['For one theta: go through all parts, adapt on the training tries, and score the guess on tries the learner has not seen.','For each (D_tr, D_ts): phi = adapt(theta, D_tr), then add the mean of (D_ts - phi)**2 to the loss of this theta.','loss = sum(np.mean((D_ts - adapt(theta, D_tr)) ** 2) for D_tr, D_ts in parts)'],
 starter:r`import numpy as np
 rng = np.random.default_rng(0)
@@ -98,24 +99,27 @@ solution:[['        loss = np.inf\n        # TODO: total test loss of this theta
             loss += np.mean((D_ts - phi) ** 2)`]],
 check:r`
 import numpy as np
-g = np.random.default_rng(5); P_ = [make_part(g) for _ in range(150)]; T_ = [(m, k) for m in range(12, 29, 2) for k in (0, 0.5, 1, 2, 4, 8, 20, 1000)]
+g = np.random.default_rng(5); P_ = [make_part(g) for _ in range(150)]; T_ = [(5, 0.5)] + [(m, k) for m in range(12, 29, 2) for k in (0, 0.5, 1, 2, 4, 8, 20, 1000)]
 def L_(f): return min(T_, key=lambda th: sum(f(th, a, b) for a, b in P_))
 want = L_(lambda th, a, b: np.mean((b - adapt(th, a)) ** 2)); got = meta_train(P_, T_)
 assert got is not None, "meta_train returns None. Compute the loss of each theta, so that one of them can win."
 assert tuple(got) in T_, "Return one of the given thetas, a pair (m, k)."
+assert tuple(got) != T_[0], "Every theta got the same loss, so the first one won. The guess phi must come from adapt(theta, D_tr), so that m and k matter."
 if tuple(got) != want:
     assert tuple(got) != L_(lambda th, a, b: np.mean((a - adapt(th, a)) ** 2)), "This scores the guess on the same tries it adapted to. Then k = 0 always wins and nothing is learned about new tries. Score on D_ts."
     assert tuple(got) != L_(lambda th, a, b: np.mean((b - adapt(th, b)) ** 2)), "This adapts on the test tries. The learner may only see D_tr."
     assert tuple(got) != L_(lambda th, a, b: np.mean((b - th[0]) ** 2)), "This never adapts to the part. Use adapt(theta, D_tr) to get phi."
 assert tuple(got) == want, f"For the test parts the best theta is {want}, yours is {tuple(got)}. Add up the loss over all parts for each theta."
 Q_ = [(np.array([10., 10, 10]), np.array([30., 30, 30])), (np.array([20., 20, 20]), np.array([20., 20, 20])), (np.array([22., 22, 22]), np.array([20., 20, 20]))]
-assert tuple(meta_train(Q_, [(20, 0), (20, 1000)])) == (20, 1000) and tuple(meta_train(Q_[:0:-1] , [(20, 0), (21, 1000)])) == (21, 1000), "The loss has to add up all parts, not only the last one."
+assert tuple(meta_train(Q_, [(20, 0), (20, 1000)])) == (20, 1000) and tuple(meta_train(Q_[:0:-1] , [(20, 0), (21, 1000)])) == (21, 1000), "The loss has to add up the squared errors of all parts, not only the last one."
+R_ = [(np.array([20., 20, 20]), np.array([20., 26, 29]))]
+assert tuple(meta_train(R_, [(20, 5), (30, 5)])) == (30, 5) and tuple(meta_train([(a, b[::-1]) for a, b in R_], [(20, 5), (30, 5)])) == (30, 5), "Score the guess on all the test tries of a part, not on one of them."
 `,
 wrong:[[['loss += np.mean((D_ts - phi) ** 2)','loss += np.mean((D_tr - phi) ** 2)']],[['phi = adapt(theta, D_tr)','phi = theta[0]']],[['phi = adapt(theta, D_tr)','phi = adapt(theta, D_ts)']],[['loss += np.mean((D_ts - phi) ** 2)','loss = np.mean((D_ts - phi) ** 2)']]],
 after:'The learned k is 4: the usual force counts as much as four tries. That fits the numbers in make_part: tries are noisy (6 N) and parts differ less (3 N), and the ideal value is 36/9 = 4. The meta-learned guess beats both extremes. Now make the parts differ a lot (12 instead of 3) and k drops towards 0, because then the usual force says little.'},
 
 memory:{title:'Run a policy that remembers',
-task:'`net` is the trained network from the demo. Write `run_task`: one task with 6 tries. Every try, feed the network its last action and reward plus its hidden state, sample a tray, and collect the reward. The hidden state must survive from try to try.',
+task:'`net` is the trained network from the demo. Write `run_task`: one task with 6 tries. Every try, feed the network its last action and reward plus its hidden state, sample a tray, and collect the reward. The hidden state must survive from try to try. The network was trained beforehand, and its weights are stored in lab22.',
 hint:['Two things are carried through the loop: the hidden state h and the input x. Both start fresh for a new task and are never reset inside it.','p, h = net.step(x, h) gives the chances and the new hidden state. Sample a = rng.choice(4, p=p). The reward is 1.0 if a == part.','At the end of each try, build the next input: x = lab22.encode(a, r)'],
 starter:r`import numpy as np
 import lab22
@@ -160,10 +164,16 @@ for k in range(1, 6):
     x_, w_ = s_.log[k][0], lab22.encode(acts[k - 1], want[k - 1])
     assert not np.allclose(x_, lab22.first_input()), "The input never changes. After each try, encode the action and the reward for the next step."
     assert np.allclose(x_, w_), "The next input is wrong. It must hold the action AND the reward of the try that just happened."
+assert len(run_task(Spy_(), 3, np.random.default_rng(1), 4)) == 4, "Use the argument tries for the number of tries. With tries=4 there must be 4 rewards."
+class Mix_(Spy_):
+    def step(self, x, h): return np.array([0.6, 0.4, 0.0, 0.0]), h
+g_ = np.random.default_rng(3); m_ = np.mean([run_task(Mix_(), 1, g_) for _ in range(150)])
+assert m_ > 0.05, "This always takes the most likely tray. Sample from the chances p, as the network did in training."
+assert abs(m_ - 0.4) < 0.08, f"A tray with chance 40% should be tried 40% of the time. Yours: {m_:.0%}."
 r_ = np.random.default_rng(2); t_ = np.mean([sum(run_task(lab22.Net(), i % 4, r_)) for i in range(600)])
 assert t_ > 4.3, f"The total reward should be close to 4.5 per task, yours is {t_:.2f}. Sample the tray with the chances p."
 `,
-wrong:[[['        p, h = net.step(x, h)','        p, _ = net.step(x, h)']],[['        x = lab22.encode(a, r)','']],[['x = lab22.encode(a, r)','x = lab22.encode(a, 0.0)']],[['rng.choice(4, p=p)','rng.integers(4)']]],
+wrong:[[['        p, h = net.step(x, h)','        p, _ = net.step(x, h)']],[['        x = lab22.encode(a, r)','']],[['x = lab22.encode(a, r)','x = lab22.encode(a, 0.0)']],[['rng.choice(4, p=p)','rng.integers(4)']],[['rng.choice(4, p=p)','int(p.argmax())']]],
 after:'Read the shares: 25%, 50%, 75%, then almost 100%. The network does not go back to an empty tray, and after three misses it knows where the part must be. No weight changed while it did that. All of the learning about this task happened in the 20 numbers of h.'},
 
 maml:{title:'Write the MAML gradient',
@@ -292,7 +302,7 @@ assert c_[0] < 0.95, "You always try the most likely spot. Sample from p, so tha
 assert np.abs(c_ - [.6, .3, .1]).max() < 0.07, f"Spots with belief 60%, 30% and 10% should be tried that often. Yours: {c_.round(2)}."
 `,
 wrong:[[['Z[rng.choice(len(Z), p=p)]','Z[p.argmax()]']],[['    p = p * like\n','    p = like\n']],[['Z[rng.choice(len(Z), p=p)]','p @ Z']],[['Z[rng.choice(len(Z), p=p)]','Z[rng.choice(len(Z))]']]],
-after:'With small noise it takes about 3 tries, and with 11 cm of noise about 10. You only wrote sampling and Bayes. There is no exploration bonus and no search plan. The robot explores because the belief is wide, and stops when it is narrow. PEARL does the same with a learned z, a learned policy, and a network in place of your Bayes rule.'},
+after:'With small noise it takes about 3 tries, and with 11 cm of noise about 11. You only wrote sampling and Bayes. There is no exploration bonus and no search plan. The robot explores because the belief is wide, and stops when it is narrow. PEARL does the same with a learned z, a learned policy, and a network in place of your Bayes rule.'},
 
 relabel:{title:'Turn failed runs into training data for other goals',
 task:'Write `replay`: go through one run and make one Q-learning row per step. With chance `p`, swap the commanded goal for a tile that the same run reached <b>later</b>. Then work out the reward and the end flag again <b>for the goal you use</b>: reward 1 and done if the next tile is that goal, else 0.',
@@ -343,9 +353,11 @@ assert all(r_[3] != 7 for _, r_ in many), "With p = 1 every row must get a new g
 assert all(r_[3] in st[t + 1:] for t, r_ in many), "A new goal must be a tile the run reached AFTER this step. Yours sometimes picks the current or an earlier tile."
 assert all(bool(r_[5]) == (r_[2] == r_[3]) and float(r_[4]) == float(r_[2] == r_[3]) for _, r_ in many), "The reward and the done flag must be worked out again for the new goal: 1 and True exactly when the next tile is that goal."
 c = [r_[3] - 100 for t, r_ in many if t == 0]
-assert len(set(c)) == 8, "Every later tile should be possible as a goal, not only the last or the next one."
+assert len(set(c)) == 8, "Every later tile should be possible as a goal, from the very next one to the last one of the run."
 d = np.mean([r_[3] != 7 for _ in range(300) for r_ in replay((st, mv, 7), 0.5, g)])
 assert 0.42 < d < 0.58, f"With p = 0.5 about half of the rows should get a new goal. Yours: {d:.0%}."
+e = np.mean([len({r_[3] == 7 for r_ in replay((st, mv, 7), 0.5, g)}) == 2 for _ in range(200)])
+assert e > 0.9, "Draw the chance p again for every row. Yours decides once for the whole run, so a run gets only new goals or only the old one."
 `,
-wrong:[[['done = states[t + 1] == g','done = states[t + 1] == commanded']],[['rng.integers(t + 1, len(states))','rng.integers(0, len(states))']],[['        if rng.random() < p:\n    ','        if True:\n    ']],[['rng.integers(t + 1, len(states))','t + 1']]],
-after:'Only 14 runs reached their goal, so without relabeling almost no row has a reward and Q-learning has nothing to work with. Relabeling makes rewards common, using the same runs. This only works because Q-learning is off-policy: the moves were not chosen for the new goal, and that does not matter to it.'}};
+wrong:[[['done = states[t + 1] == g','done = states[t + 1] == commanded']],[['rng.integers(t + 1, len(states))','rng.integers(0, len(states))']],[['        if rng.random() < p:\n    ','        if True:\n    ']],[['rng.integers(t + 1, len(states))','t + 1']],[['    for t in range(len(moves)):\n','    coin = rng.random()\n    for t in range(len(moves)):\n'],['rng.random() < p','coin < p']]],
+after:'Only 14 runs reached their goal, so without relabeling almost no row has a reward and Q-learning has nothing to work with. Relabeling makes rewards common, using the same runs. With so few runs, 50% and 100% come out about equal. Change 80 to 300: now 50% wins, about 86% against 68%, because the commanded goals let Q-learning join pieces of different runs. This only works because Q-learning is off-policy: the moves were not chosen for the new goal, and that does not matter to it.'}};
