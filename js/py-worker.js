@@ -5,6 +5,22 @@ const say=(k,d)=>postMessage({k,d}),got=new Set();
 const MAX=2000;let buf=[],sent=0,last=0;const flush=()=>{if(buf.length)say('out',buf.join('\n'));buf=[];last=performance.now()};
 const print=s=>{if(++sent<=MAX)buf.push(s);else if(sent===MAX+1)buf.push(`(only the first ${MAX} lines are shown)`);if(buf.length&&performance.now()-last>60)flush()};
 const ready=(async()=>{say('status','Downloading Python (first run only)…');const py=await loadPyodide({indexURL:V});say('status','Loading NumPy…');await py.loadPackage('numpy');
+  // NumPy's default integer has 32 bits here, so these refuse the 64-bit indices that rng.integers returns. On a laptop the same code runs.
+  py.runPython(`
+def _fix():
+    import functools, numpy as np
+    def cast(v): v = np.asarray(v); return v.astype(np.intp) if v.dtype.kind in "iu" else v
+    def wrap(name, pos, key):
+        f = getattr(np, name)
+        @functools.wraps(f)
+        def g(*a, **k):
+            if len(a) > pos: a = a[:pos] + (cast(a[pos]),) + a[pos + 1:]
+            elif key in k: k[key] = cast(k[key])
+            return f(*a, **k)
+        setattr(np, name, g)
+    for n, p, k in [("bincount", 0, "x"), ("repeat", 1, "repeats"), ("take", 1, "indices"), ("put", 1, "ind"), ("choose", 0, "a")]: wrap(n, p, k)
+_fix()
+del _fix`);
   const r=await fetch('../py/lab.py');if(!r.ok)throw Error('Could not load the exercise helpers');py.FS.writeFile('/home/pyodide/lab.py',await r.text());return py})();
 ready.then(()=>say('ready'),e=>say('fatal',String(e.message||e)));
 onmessage=async({data:{code,check}})=>{let py;try{py=await ready}catch{return}

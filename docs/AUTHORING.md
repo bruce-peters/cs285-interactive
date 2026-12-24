@@ -79,6 +79,7 @@ x.view={eye:[2.4,5.8,6.4], look:[0,.8,-.6]};
 - Use real apostrophes and quotes inside template strings (`String.raw`) for anything with a backslash.
 - Math goes in single `$...$` only. Inside it, write `\lt` or leave a space after `<`, or HTML eats the text. A dollar amount outside math needs words, such as 60,000 dollars.
 - Link every paper or method you name, once, at its first mention in a topic: `<a href="https://arxiv.org/abs/ID" target="_blank" rel="noopener">`. Open the link and check that the title is the paper you mean.
+- Python in the browser has 32-bit default integers. Large integer sums overflow there without a warning (`np.arange(100000).sum()`), so use floats for big sums. `js/py-worker.js` already patches `np.bincount`, `repeat`, `take`, `put` and `choose` to accept `rng.integers` output; the array method `x.repeat(k)` still fails.
 - If the slides have a slip (a wrong index or sign), use the right version, say so in one sentence, and check it by running code.
 - Do not write "as we saw in clip 3" unless clip 3 really says it. Name the lecture for anything outside this page.
 

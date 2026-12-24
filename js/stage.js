@@ -79,7 +79,7 @@ export class Stage{
 
 // Small line chart. series: [{pts:[[x,y]],color,label,dash}]
 // mark: optional x value to point at
-export function chart(svg,{x:[x0,x1],y:[y0,y1],xl,yl,series,mark}){
+export function chart(svg,{x:[x0,x1],y:[y0,y1],xl,yl,series,mark}){series=series.filter(s=>s.pts.length);
   const W=svg.clientWidth||560,H=150,L=46,R=120,T=20,B=30,X=v=>L+(v-x0)/(x1-x0||1)*(W-L-R),Y=v=>H-B-(Math.min(v,y1)-y0)/(y1-y0||1)*(H-T-B),f=v=>+v.toPrecision(3);
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const used=[];
   const tag=s=>{const p=s.pts.at(-1);let y=Y(p[1])+4;used.sort((a,b)=>a-b);for(const u of used)if(Math.abs(u-y)<15)y=u+15;used.push(y);return `<text x="${W-R+8}" y="${y}" fill="${s.color}" font-weight="600">${s.label}</text>`};
